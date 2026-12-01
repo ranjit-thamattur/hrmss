@@ -52,10 +52,20 @@ class LoginIn(BaseModel):
     scope_department_rids: list[int] = []
 
 
+class SalaryAccountIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    account_holder_name: str | None = None
+    bank_name: str
+    ifsc: str
+    account_number: str
+    account_type: str | None = "savings"
+
+
 class OnboardIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    person: dict[str, Any] = Field(..., description="Person fields (first_name, last_name, date_of_birth, phone, pan ...)")
+    person: dict[str, Any] = Field(..., description="Person fields (first_name, last_name, date_of_birth, phone, pan, aadhaar, uan, esic_number ...)")
     assignments: list[AssignmentIn] = Field(..., min_length=1)
+    salary_account: SalaryAccountIn | None = Field(None, description="Where salary is paid (encrypted, shown masked)")
     login: LoginIn | None = None
     change_reason: str | None = "Onboarding"
 
@@ -103,6 +113,12 @@ def onboard(ctx: Ctx, body: OnboardIn) -> dict[str, Any]:
     person = engine.create(ctx, P, {k: v for k, v in person_data.items() if k not in ("valid_from", "valid_to", "change_reason")},
                            person_data.get("valid_from") or start, None, body.change_reason)
     jobs = [add_assignment(ctx, person.rid, j, flags[i], body.change_reason) for i, j in enumerate(body.assignments)]
+    if body.salary_account is not None:
+        acct = body.salary_account.model_dump()
+        acct["account_holder_name"] = acct.get("account_holder_name") or " ".join(x for x in (person.first_name, person.last_name) if x)
+        data = create_schema("employee-bank-accounts").model_validate({**acct, "person_rid": person.rid}).model_dump()
+        engine.create(ctx, SPECS["employee-bank-accounts"], {k: v for k, v in data.items() if k not in ("valid_from", "valid_to", "change_reason")},
+                      start, None, body.change_reason)
     login = None
     if body.login:
         u, pw = users.create_user(ctx, body.login.email, " ".join(x for x in (person.first_name, person.last_name) if x), body.login.roles,

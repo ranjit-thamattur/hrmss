@@ -15,7 +15,7 @@ from .. import models as m
 from . import engine
 from .audit import record
 from .context import system_ctx
-from .defaults import DEFAULT_WORKFLOWS, INDIA_STATES, default_permissions
+from .defaults import DEFAULT_WORKFLOWS, default_permissions
 from .specs import SPECS
 
 START = date(2000, 1, 1)  # reference data applies from a fixed early date
@@ -34,7 +34,8 @@ def client_fields(conf: dict[str, Any]) -> dict[str, Any]:
         "aws_region": aws.get("region"),
         "domain": conf.get("domain"),
         "database_name": (conf.get("database") or {}).get("name"),
-        "settings": {k: conf[k] for k in ("onboarding", "features") if k in conf},
+        "settings": {**{k: conf[k] for k in ("onboarding", "features") if k in conf},
+                     "industry": c.get("industry"), "time_zone": c.get("time_zone") or "Asia/Kolkata"},
     }
 
 
@@ -63,9 +64,10 @@ def bootstrap_client(db: Session, conf: dict[str, Any]) -> m.Client:
 
 def load_starting_data(db: Session, client: m.Client, conf: dict[str, Any]) -> None:
     ctx = system_ctx(db, client.id, "client-yaml")
-    if client.country == "IN":
-        for code, name in INDIA_STATES:
-            engine.create(ctx, SPECS["states"], {"country": "IN", "code": code, "name": name}, START)
+    from .masters import pack_states
+
+    for code, name, gst in pack_states(client.country or "IN"):
+        engine.create(ctx, SPECS["states"], {"country": client.country, "code": code, "name": name, "gst_code": gst}, START)
     perms = conf.get("role_permissions") or default_permissions()
     for p in perms:
         engine.create(ctx, SPECS["role-permissions"], {"role": p["role"], "resource": p["resource"], "actions": list(p["actions"]),

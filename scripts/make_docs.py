@@ -28,7 +28,7 @@ def main() -> None:
            "| # | Entity | API | Stage | Code field | Jira |", "|---|---|---|---|---|---|",
            "| 1 | Client | `GET /api/setup/client` (created and updated from `client.yaml`, not by API) | 1 | code | PEAKHRMS-136 |"]
     for s in SPECS_LIST:
-        out.append(f"| {s.number} | {s.title} | `{s.path}` | {s.stage} | {s.code_field or '-'} | PEAKHRMS-{JIRA[s.number]} |")
+        out.append(f"| {s.number} | {s.title} | `{s.path}` | {s.stage} | {s.code_field or '-'} | {("PEAKHRMS-" + str(JIRA[s.number])) if s.number in JIRA else "wizard phase 1"} |")
     out.append("| 16 | User and role | `/api/users` (one login per person; roles and scope; permissions are entity 27) | 3 | email | PEAKHRMS-162 |")
     for s in SPECS_LIST:
         out += ["", f"## {s.number}. {s.title}", "", s.help or "", "", f"API: `{s.path}`", "", "| Field | Type | Required | Notes |", "|---|---|---|---|"]

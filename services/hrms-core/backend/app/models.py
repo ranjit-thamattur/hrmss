@@ -50,6 +50,7 @@ class AppUser(Base):
     client_id: Mapped[int] = mapped_column(Integer, index=True)
     email: Mapped[str] = mapped_column(String(200), unique=True)
     display_name: Mapped[str] = mapped_column(String(200))
+    phone: Mapped[str | None] = mapped_column(String(20))
     person_rid: Mapped[int | None] = mapped_column(Integer, index=True)
     roles: Mapped[Any] = mapped_column(JSON, default=list, nullable=True)
     scope_entity_rids: Mapped[Any] = mapped_column(JSON, default=list, nullable=True)
@@ -131,7 +132,76 @@ class NumberAllocation(Base):
     __table_args__ = (UniqueConstraint("client_id", "object", "value"),)
 
 
+class SetupReviewRun(Base):
+    """Step 10: one readiness check of the company setup. Immutable once written; a re-run is a new row."""
+    __tablename__ = "setup_review_runs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    run_no: Mapped[int] = mapped_column(Integer)
+    started_by: Mapped[str] = mapped_column(String(200))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    overall_status: Mapped[str] = mapped_column(String(20))  # ready | blocked
+    blockers: Mapped[int] = mapped_column(Integer, default=0)
+    warnings: Mapped[int] = mapped_column(Integer, default=0)
+    checklist: Mapped[Any] = mapped_column(JSON, nullable=True)
+    structure: Mapped[Any] = mapped_column(JSON, nullable=True)
+    __table_args__ = (UniqueConstraint("client_id", "run_no"),)
+
+
+class SetupIssue(Base):
+    """One blocker or warning found by a review run, pointing at the record (or step) to fix."""
+    __tablename__ = "setup_issues"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    run_id: Mapped[int] = mapped_column(Integer, index=True)
+    issue_code: Mapped[str] = mapped_column(String(60))
+    severity: Mapped[str] = mapped_column(String(10))  # BLOCKER | WARNING
+    step: Mapped[int] = mapped_column(Integer)
+    object_type: Mapped[str | None] = mapped_column(String(60))
+    object_rid: Mapped[int | None] = mapped_column(Integer)
+    message: Mapped[str] = mapped_column(Text)
+    remediation: Mapped[str | None] = mapped_column(Text)
+
+
+class SetupGoLive(Base):
+    """The go-live decision: the date from which logins, attendance, leave and payroll start. One active per client."""
+    __tablename__ = "setup_go_lives"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    run_id: Mapped[int] = mapped_column(Integer)
+    go_live_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="approved")  # approved | cancelled
+    approved_by: Mapped[str] = mapped_column(String(200))
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    note: Mapped[str | None] = mapped_column(Text)
+    cancelled_by: Mapped[str | None] = mapped_column(String(200))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
+
+
 # ---------------------------------------------------------------- catalogue entities (generated)
+
+class MasterItem(Base):
+    """32 Master item (stage 1)."""
+    __tablename__ = "master_items"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    valid_from: Mapped[date] = mapped_column(Date)
+    valid_to: Mapped[date | None] = mapped_column(Date)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    change_reason: Mapped[str | None] = mapped_column(String(300))
+    master_type: Mapped[str | None] = mapped_column(String(30))
+    code: Mapped[str | None] = mapped_column(String(30))
+    label: Mapped[str | None] = mapped_column(String(200))
+    attributes: Mapped[Any] = mapped_column(JSON, nullable=True)
+    sort_order: Mapped[int | None] = mapped_column(Integer)
+    source: Mapped[str | None] = mapped_column(String(30))
+    is_customised: Mapped[bool | None] = mapped_column(Boolean)
+    pack_version: Mapped[str | None] = mapped_column(String(40))
+
 
 class State(Base):
     """5 State / region (stage 1)."""
@@ -148,6 +218,7 @@ class State(Base):
     country: Mapped[str | None] = mapped_column(String(2))
     code: Mapped[str | None] = mapped_column(String(10))
     name: Mapped[str | None] = mapped_column(String(200))
+    gst_code: Mapped[str | None] = mapped_column(String(2))
 
 
 class LegalEntity(Base):
@@ -172,7 +243,30 @@ class LegalEntity(Base):
     state_rid: Mapped[int | None] = mapped_column(Integer, index=True)
     registered_address: Mapped[str | None] = mapped_column(Text)
     correspondence_address: Mapped[str | None] = mapped_column(Text)
-    signatories: Mapped[Any] = mapped_column(JSON, nullable=True)
+    constitution: Mapped[str | None] = mapped_column(String(30))
+    incorporation_date: Mapped[date | None] = mapped_column(Date)
+    parent_legal_entity_rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    entity_level: Mapped[str | None] = mapped_column(String(30))
+    is_employer: Mapped[bool | None] = mapped_column(Boolean)
+
+
+class EntitySignatory(Base):
+    """33 Authorised signatory (stage 1)."""
+    __tablename__ = "entity_signatories"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    valid_from: Mapped[date] = mapped_column(Date)
+    valid_to: Mapped[date | None] = mapped_column(Date)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    change_reason: Mapped[str | None] = mapped_column(String(300))
+    legal_entity_rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    name: Mapped[str | None] = mapped_column(String(200))
+    designation: Mapped[str | None] = mapped_column(String(100))
+    purpose: Mapped[str | None] = mapped_column(String(60))
+    person_rid: Mapped[int | None] = mapped_column(Integer, index=True)
 
 
 class Location(Base):
@@ -210,6 +304,51 @@ class EntityLocation(Base):
     change_reason: Mapped[str | None] = mapped_column(String(300))
     legal_entity_rid: Mapped[int | None] = mapped_column(Integer, index=True)
     location_rid: Mapped[int | None] = mapped_column(Integer, index=True)
+
+
+class EmployeeBankAccount(Base):
+    """35 Employee salary account (stage 2)."""
+    __tablename__ = "employee_bank_accounts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    valid_from: Mapped[date] = mapped_column(Date)
+    valid_to: Mapped[date | None] = mapped_column(Date)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    change_reason: Mapped[str | None] = mapped_column(String(300))
+    person_rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    account_holder_name: Mapped[str | None] = mapped_column(String(200))
+    bank_name: Mapped[str | None] = mapped_column(String(100))
+    ifsc: Mapped[str | None] = mapped_column(String(11))
+    account_number: Mapped[str | None] = mapped_column(Text)
+    account_type: Mapped[str | None] = mapped_column(String(30))
+
+
+class Outlet(Base):
+    """34 Outlet (stage 1)."""
+    __tablename__ = "outlets"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    valid_from: Mapped[date] = mapped_column(Date)
+    valid_to: Mapped[date | None] = mapped_column(Date)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    change_reason: Mapped[str | None] = mapped_column(String(300))
+    code: Mapped[str | None] = mapped_column(String(30))
+    name: Mapped[str | None] = mapped_column(String(200))
+    legal_entity_rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    category: Mapped[str | None] = mapped_column(String(30))
+    parent_outlet_rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    location_rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    state_rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    city: Mapped[str | None] = mapped_column(String(100))
+    address: Mapped[str | None] = mapped_column(Text)
+    pincode: Mapped[str | None] = mapped_column(String(6))
+    attendance_radius_m: Mapped[int | None] = mapped_column(Integer)
 
 
 class Department(Base):
@@ -304,6 +443,8 @@ class Person(Base):
     language: Mapped[str | None] = mapped_column(String(10))
     pan: Mapped[str | None] = mapped_column(Text)
     aadhaar: Mapped[str | None] = mapped_column(Text)
+    uan: Mapped[str | None] = mapped_column(Text)
+    esic_number: Mapped[str | None] = mapped_column(Text)
     identity_documents: Mapped[str | None] = mapped_column(Text)
     emergency_contact: Mapped[str | None] = mapped_column(String(200))
     pan_hash: Mapped[str | None] = mapped_column(String(64), index=True)
@@ -653,10 +794,14 @@ class Document(Base):
 
 
 MODELS: dict[str, Any] = {
+    "master-items": MasterItem,
     "states": State,
     "legal-entities": LegalEntity,
+    "entity-signatories": EntitySignatory,
     "locations": Location,
     "entity-locations": EntityLocation,
+    "employee-bank-accounts": EmployeeBankAccount,
+    "outlets": Outlet,
     "departments": Department,
     "department-entities": DepartmentEntity,
     "designations": Designation,

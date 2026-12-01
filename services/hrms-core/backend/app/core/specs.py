@@ -4,7 +4,9 @@ Everything generic is driven from here: the tables (app/models.py is generated f
 checks they match), the request schemas, the REST endpoints, validation, data scope, masking and the Excel
 templates. To add a field: add it here, run `python scripts/gen_models.py`, add an Alembic migration.
 
-Not here (own code): 1 Client (from the client YAML), 16 User and role (login identity in Cognito).
+Not here (own code): 1 Client (from the client YAML), 16 User and role (login identity in Cognito),
+setup review and go-live (fixed tables in app/models.py).
+Added for the 10-step wizard / data model v1.2 (phase 1): 32 Master item, 33 Entity signatory, 34 Outlet.
 Later stage, not built yet: 23 Salary component, 24 Exit clearance department, 25 Letter template.
 """
 from __future__ import annotations
@@ -25,6 +27,8 @@ PATTERNS = {
     "cin": r"^[A-Z0-9]{21}$",
     "ifsc": r"^[A-Z]{4}0[A-Z0-9]{6}$",
     "aadhaar": r"^[0-9]{12}$",
+    "uan": r"^[0-9]{12}$",
+    "esic": r"^[0-9]{10}$",
     "account": r"^[0-9]{6,20}$",
     "pincode": r"^[0-9]{6}$",
     "phone": r"^\+?[0-9][0-9 ]{6,19}$",
@@ -36,6 +40,8 @@ SCOPE_MODES = ("all", "scoped", "team", "self")
 STATUTORY_TYPES = ("PF", "ESI", "PT", "LWF", "TDS", "OTHER")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 REQUEST_TYPES = ("leave", "attendance_fix", "overtime", "detail_change", "payroll", "backdated_change")
+# Configurable lists shipped in the masters pack (app/masters/); a client can add its own rows or customise platform rows.
+MASTER_TYPES = ("outlet_category", "registration_type", "role_template", "entity_constitution", "entity_level", "statutory_rule")
 
 
 @dataclass(frozen=True)
@@ -103,12 +109,26 @@ def _code(required: bool = True) -> F:
 
 
 SPECS_LIST: list[Spec] = [
+    # ---------------------------------------------------------------- Masters (wizard 0A)
+    Spec("master-items", "master_items", "MasterItem", "Master item", 32, "setup", 1, [
+        F("master_type", "enum", True, choices=MASTER_TYPES),
+        F("code", "str", True, max_len=30, pattern="code"),
+        F("label", "str", True),
+        F("attributes", "json"),
+        F("sort_order", "int", default=0),
+        F("source", "enum", choices=("platform", "own"), default="own", readonly=True),
+        F("is_customised", "bool", default=False, readonly=True),
+        F("pack_version", "str", max_len=40, readonly=True),
+    ], code_field=None, name_field="label", unique_fields=(("master_type", "code"),), hook="master_item",
+        help="Lists such as outlet categories and registration types. Platform rows come with each release; "
+             "'customise' makes a client-owned copy that releases no longer change."),
     # ---------------------------------------------------------------- Stage 1: the spine
     Spec("states", "states", "State", "State / region", 5, "setup", 1, [
         F("country", "str", True, max_len=2, default="IN"),
         F("code", "str", True, max_len=10, pattern="code"),
         F("name", "str", True),
-    ], help="Reference list; drives state rules (PT, LWF). India's states are loaded when a client is created."),
+        F("gst_code", "str", max_len=2, label="GST state code"),
+    ], help="Reference list from the masters pack; drives state rules (GST, PT, LWF)."),
     Spec("legal-entities", "legal_entities", "LegalEntity", "Legal entity", 2, "setup", 1, [
         _code(),
         F("registered_name", "str", True),
@@ -120,8 +140,22 @@ SPECS_LIST: list[Spec] = [
         F("state_rid", "ref", ref="states", label="Registered state"),
         F("registered_address", "text"),
         F("correspondence_address", "text"),
-        F("signatories", "json", label="Signatories (name, designation, valid_from, valid_to)"),
-    ], name_field="registered_name", scope={"rid": "entity"}, hook="legal_entity"),
+        F("constitution", "str", max_len=30, label="Constitution (master item entity_constitution)"),
+        F("incorporation_date", "date"),
+        F("parent_legal_entity_rid", "ref", ref="legal-entities", label="Under (parent entity)"),
+        F("entity_level", "str", max_len=30, default="COMPANY", label="Level (master item entity_level, e.g. GROUP, COMPANY, SUB_ENTITY)"),
+        F("is_employer", "bool", default=True, label="Employs staff and runs payroll (needs PAN, registrations, salary account)"),
+    ], name_field="registered_name", scope={"rid": "entity"}, hook="legal_entity",
+        help="Entities form a tree as deep as the client needs (e.g. Group > Company > Sub-entity). A node that only groups others "
+             "(is_employer false) needs no PAN; outlets (units) sit under employer entities. Access to an entity includes everything below it."),
+    Spec("entity-signatories", "entity_signatories", "EntitySignatory", "Authorised signatory", 33, "setup", 1, [
+        F("legal_entity_rid", "ref", True, ref="legal-entities"),
+        F("name", "str", True),
+        F("designation", "str", max_len=100),
+        F("purpose", "str", max_len=60, default="general"),
+        F("person_rid", "ref", ref="persons", label="Person (when the signatory is on the payroll)"),
+    ], code_field=None, scope={"legal_entity_rid": "entity"},
+        help="Dated: valid_from / valid_to are the signing authority's from and to dates."),
     Spec("locations", "locations", "Location", "Location", 6, "setup", 1, [
         _code(),
         F("name", "str", True),
@@ -137,6 +171,31 @@ SPECS_LIST: list[Spec] = [
     ], code_field=None, name_field=None, scope={"legal_entity_rid": "entity", "location_rid": "location"},
         unique_overlap=(("legal_entity_rid", "location_rid"),),
         help="Dated many-to-many link: a location can host several entities, and that changes over time."),
+    Spec("employee-bank-accounts", "employee_bank_accounts", "EmployeeBankAccount", "Employee salary account", 35, "hr", 2, [
+        F("person_rid", "ref", True, ref="persons"),
+        F("account_holder_name", "str", True, max_len=200),
+        F("bank_name", "str", True, max_len=100),
+        F("ifsc", "str", True, max_len=11, pattern="ifsc", label="IFSC"),
+        F("account_number", "secret", True, pattern="account"),
+        F("account_type", "enum", choices=("savings", "current"), default="savings"),
+    ], code_field=None, name_field="bank_name", scope_special="person_child", unique_overlap=(("person_rid",),),
+        help="Where an employee's salary is paid (feeds the payroll bank file). Dated: one account in force at a time; "
+             "to switch accounts from a date, change the record with effective_from (history is kept). Number encrypted, shown masked."),
+    Spec("outlets", "outlets", "Outlet", "Outlet", 34, "setup", 1, [
+        _code(),
+        F("name", "str", True),
+        F("legal_entity_rid", "ref", True, ref="legal-entities"),
+        F("category", "str", True, max_len=30, label="Category (master item outlet_category)"),
+        F("parent_outlet_rid", "ref", ref="outlets", label="Inside another outlet"),
+        F("location_rid", "ref", ref="locations", label="Site (physical premises); created from the address when empty"),
+        F("state_rid", "ref", ref="states", label="State"),
+        F("city", "str", max_len=100),
+        F("address", "text"),
+        F("pincode", "str", max_len=6, pattern="pincode"),
+        F("attendance_radius_m", "int", label="Attendance radius (m)"),
+    ], scope={"legal_entity_rid": "entity", "location_rid": "location"}, hook="outlet",
+        help="Operating unit (hotel, restaurant, cafe...) of one legal entity, at a site (location). One site can host several "
+             "outlets, of different entities."),
     Spec("departments", "departments", "Department", "Department", 8, "setup", 1, [
         _code(),
         F("name", "str", True),
@@ -172,6 +231,8 @@ SPECS_LIST: list[Spec] = [
         F("language", "str", max_len=10),
         F("pan", "secret", pattern="pan", label="PAN"),
         F("aadhaar", "secret", pattern="aadhaar", label="Aadhaar"),
+        F("uan", "secret", pattern="uan", label="UAN (PF)"),
+        F("esic_number", "secret", pattern="esic", label="ESIC IP number"),
         F("identity_documents", "secret_json", label="Identity documents (type, number, valid_to)"),
         F("emergency_contact", "str", max_len=200),
     ], code_field=None, name_field="first_name", scope_special="person", dedupe_hash="pan", hook="person",
@@ -329,7 +390,7 @@ SPECS_LIST: list[Spec] = [
 SPECS: dict[str, Spec] = {s.key: s for s in SPECS_LIST}
 
 # Resources that are not entity specs but are permission-checked
-EXTRA_RESOURCES = ("users", "audit", "changes", "employee", "client")
+EXTRA_RESOURCES = ("users", "audit", "changes", "employee", "client", "setup")
 
 
 def check_catalogue() -> list[str]:

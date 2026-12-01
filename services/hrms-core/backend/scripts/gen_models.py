@@ -74,6 +74,7 @@ class AppUser(Base):
     client_id: Mapped[int] = mapped_column(Integer, index=True)
     email: Mapped[str] = mapped_column(String(200), unique=True)
     display_name: Mapped[str] = mapped_column(String(200))
+    phone: Mapped[str | None] = mapped_column(String(20))
     person_rid: Mapped[int | None] = mapped_column(Integer, index=True)
     roles: Mapped[Any] = mapped_column(JSON, default=list, nullable=True)
     scope_entity_rids: Mapped[Any] = mapped_column(JSON, default=list, nullable=True)
@@ -153,6 +154,53 @@ class NumberAllocation(Base):
     allocated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     allocated_by: Mapped[str] = mapped_column(String(200))
     __table_args__ = (UniqueConstraint("client_id", "object", "value"),)
+
+
+class SetupReviewRun(Base):
+    """Step 10: one readiness check of the company setup. Immutable once written; a re-run is a new row."""
+    __tablename__ = "setup_review_runs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    run_no: Mapped[int] = mapped_column(Integer)
+    started_by: Mapped[str] = mapped_column(String(200))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    overall_status: Mapped[str] = mapped_column(String(20))  # ready | blocked
+    blockers: Mapped[int] = mapped_column(Integer, default=0)
+    warnings: Mapped[int] = mapped_column(Integer, default=0)
+    checklist: Mapped[Any] = mapped_column(JSON, nullable=True)
+    structure: Mapped[Any] = mapped_column(JSON, nullable=True)
+    __table_args__ = (UniqueConstraint("client_id", "run_no"),)
+
+
+class SetupIssue(Base):
+    """One blocker or warning found by a review run, pointing at the record (or step) to fix."""
+    __tablename__ = "setup_issues"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    run_id: Mapped[int] = mapped_column(Integer, index=True)
+    issue_code: Mapped[str] = mapped_column(String(60))
+    severity: Mapped[str] = mapped_column(String(10))  # BLOCKER | WARNING
+    step: Mapped[int] = mapped_column(Integer)
+    object_type: Mapped[str | None] = mapped_column(String(60))
+    object_rid: Mapped[int | None] = mapped_column(Integer)
+    message: Mapped[str] = mapped_column(Text)
+    remediation: Mapped[str | None] = mapped_column(Text)
+
+
+class SetupGoLive(Base):
+    """The go-live decision: the date from which logins, attendance, leave and payroll start. One active per client."""
+    __tablename__ = "setup_go_lives"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    run_id: Mapped[int] = mapped_column(Integer)
+    go_live_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="approved")  # approved | cancelled
+    approved_by: Mapped[str] = mapped_column(String(200))
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    note: Mapped[str | None] = mapped_column(Text)
+    cancelled_by: Mapped[str | None] = mapped_column(String(200))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
 
 
 # ---------------------------------------------------------------- catalogue entities (generated)

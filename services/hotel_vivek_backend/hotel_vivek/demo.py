@@ -31,7 +31,8 @@ def _mk(ctx, key: str, data: dict, start: date = D0) -> int:  # noqa: ANN001
 
 def load(db, client: m.Client) -> None:  # noqa: ANN001
     if db.scalar(select(m.LegalEntity.rid).where(m.LegalEntity.client_id == client.id).limit(1)):
-        return  # already loaded
+        top_up(db, client)  # already loaded: only add what newer releases need
+        return
     ctx = system_ctx(db, client.id, "demo-data")
     st = {s.code: s.rid for s in db.scalars(select(m.State).where(m.State.client_id == client.id))}
 
@@ -39,7 +40,8 @@ def load(db, client: m.Client) -> None:  # noqa: ANN001
     ents = {
         "HVH": _mk(ctx, "legal-entities", {"code": "HVH", "registered_name": "Demo Vivek Hotels Private Limited", "short_name": "Vivek Hotels",
                                            "pan": "AAACV1234A", "tan": "CHEV12345A", "gstin": "33AAACV1234A1Z5", "cin": "U55101TN2010PTC012345",
-                                           "state_rid": st["TN"], "registered_address": "1 Demo Road, Chennai 600001"}),
+                                           "state_rid": st["TN"], "registered_address": "1 Demo Road, Chennai 600001",
+                                           "constitution": "PVT_LTD", "incorporation_date": "2010-06-01"}),
         "HVR": _mk(ctx, "legal-entities", {"code": "HVR", "registered_name": "Demo Vivek Resorts LLP", "short_name": "Vivek Resorts",
                                            "pan": "AAFFV5678B", "gstin": "33AAFFV5678B1Z2", "state_rid": st["TN"]}),
         "HVF": _mk(ctx, "legal-entities", {"code": "HVF", "registered_name": "Demo Vivek Foods Private Limited", "short_name": "Vivek Foods",
@@ -182,4 +184,53 @@ def load(db, client: m.Client) -> None:  # noqa: ANN001
             continue
         u, _ = users.create_user(ctx, email, name, roles, prid, scope)
         idp.set_permanent_password(db, u, pw)
+    top_up(db, client)
     print(f"Demo data: 3 entities, 5 locations, {len(persons)} people, {len(logins)} logins (password: DEMO_PASSWORD).", flush=True)
+
+
+# Outlets (wizard step 2): Ooty and Chennai are shared sites - outlets of two different companies on the same premises -
+# and the cafe sits inside the Chennai hotel.
+OUTLETS = [  # code, name, entity, site (location), category, inside
+    ("HVH-CHN", "Chennai City Hotel", "HVH", "CHN", "HOTEL", None),
+    ("HVH-CAFE", "City Hotel Cafe", "HVH", "CHN", "CAFE", "HVH-CHN"),
+    ("HVH-MDU", "Madurai Temple View", "HVH", "MDU", "HOTEL", None),
+    ("HVH-OOT", "Ooty Hill Restaurant", "HVH", "OOT", "REST", None),
+    ("HVR-OOT", "Ooty Hill Resort", "HVR", "OOT", "HOTEL", None),
+    ("HVR-KOD", "Kodaikanal Lake Resort", "HVR", "KOD", "HOTEL", None),
+    ("HVF-BLR", "Bengaluru Central Kitchen", "HVF", "BLR", "PROD", None),
+    ("HVF-CHN", "Chennai Catering", "HVF", "CHN", "CATER", None),
+]
+CONSTITUTION = {"HVH": "PVT_LTD", "HVR": "LLP", "HVF": "PVT_LTD"}
+
+
+def top_up(db, client: m.Client) -> None:  # noqa: ANN001
+    """Synthetic data for features added after a laptop was first seeded (outlets, signatories, constitution). Idempotent."""
+    ctx = system_ctx(db, client.id, "demo-data")
+    ents = {e.code: e for e in db.scalars(select(m.LegalEntity).where(m.LegalEntity.client_id == client.id, m.LegalEntity.valid_to.is_(None)))}
+    if not ents:
+        return
+    for code, e in ents.items():
+        if not e.constitution and code in CONSTITUTION:
+            engine._apply(ctx, SPECS["legal-entities"], e.rid, {"constitution": CONSTITUTION[code]}, ctx.today, "Demo data", "change")
+    # Entity tree (completeness check H1): Demo Vivek Group (grouping only) > Vivek Hotels > Vivek Resorts (sub-entity); Vivek Foods
+    if "HVG" not in ents and {"HVH", "HVR", "HVF"} <= set(ents):
+        st = db.scalar(select(m.State.rid).where(m.State.client_id == client.id, m.State.code == "TN"))
+        grp = _mk(ctx, "legal-entities", {"code": "HVG", "registered_name": "Demo Vivek Group", "short_name": "Vivek Group", "state_rid": st,
+                                          "entity_level": "GROUP", "is_employer": False})
+        le = SPECS["legal-entities"]
+        for code, parent, level in (("HVH", grp, "COMPANY"), ("HVF", grp, "COMPANY"), ("HVR", ents["HVH"].rid, "SUB_ENTITY")):
+            engine._apply(ctx, le, ents[code].rid, {"parent_legal_entity_rid": parent, "entity_level": level}, ctx.today, "Demo data: group tree",
+                          "change")
+    if not db.scalar(select(m.EntitySignatory.rid).where(m.EntitySignatory.client_id == client.id).limit(1)):
+        for code, e in ents.items():
+            _mk(ctx, "entity-signatories", {"legal_entity_rid": e.rid, "name": f"Demo Director {code}", "designation": "Managing Director",
+                                            "purpose": "general"})
+    if not db.scalar(select(m.Outlet.rid).where(m.Outlet.client_id == client.id).limit(1)):
+        locs = {x.code: x.rid for x in db.scalars(select(m.Location).where(m.Location.client_id == client.id, m.Location.valid_to.is_(None)))}
+        made: dict[str, int] = {}
+        for code, name, ent, loc, cat, inside in OUTLETS:
+            if ent in ents and loc in locs:
+                made[code] = _mk(ctx, "outlets", {"code": code, "name": name, "legal_entity_rid": ents[ent].rid, "location_rid": locs[loc],
+                                                  "category": cat, "parent_outlet_rid": made.get(inside) if inside else None,
+                                                  "attendance_radius_m": 150})
+    db.flush()

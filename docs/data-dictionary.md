@@ -7,10 +7,14 @@ Every entity is versioned: `rid` (stable id), `valid_from` / `valid_to`, `is_act
 | # | Entity | API | Stage | Code field | Jira |
 |---|---|---|---|---|---|
 | 1 | Client | `GET /api/setup/client` (created and updated from `client.yaml`, not by API) | 1 | code | PEAKHRMS-136 |
+| 32 | Master item | `/api/setup/master-items` | 1 | - | wizard phase 1 |
 | 5 | State / region | `/api/setup/states` | 1 | code | PEAKHRMS-138 |
 | 2 | Legal entity | `/api/setup/legal-entities` | 1 | code | PEAKHRMS-137 |
+| 33 | Authorised signatory | `/api/setup/entity-signatories` | 1 | - | wizard phase 1 |
 | 6 | Location | `/api/setup/locations` | 1 | code | PEAKHRMS-139 |
 | 7 | Entity at location | `/api/setup/entity-locations` | 1 | - | PEAKHRMS-140 |
+| 35 | Employee salary account | `/api/hr/employee-bank-accounts` | 2 | - | wizard phase 1 |
+| 34 | Outlet | `/api/setup/outlets` | 1 | code | wizard phase 1 |
 | 8 | Department | `/api/setup/departments` | 1 | code | PEAKHRMS-141 |
 | 9 | Department in entity | `/api/setup/department-entities` | 2 | - | PEAKHRMS-147 |
 | 10 | Designation | `/api/setup/designations` | 2 | code | PEAKHRMS-148 |
@@ -35,9 +39,26 @@ Every entity is versioned: `rid` (stable id), `valid_from` / `valid_to`, `is_act
 | 29 | Document | `/api/setup/documents` | 3 | - | PEAKHRMS-168 |
 | 16 | User and role | `/api/users` (one login per person; roles and scope; permissions are entity 27) | 3 | email | PEAKHRMS-162 |
 
+## 32. Master item
+
+Lists such as outlet categories and registration types. Platform rows come with each release; 'customise' makes a client-owned copy that releases no longer change.
+
+API: `/api/setup/master-items`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `master_type` | one of: outlet_category, registration_type, role_template, entity_constitution, entity_level, statutory_rule | yes |  |
+| `code` | text | yes | format: code |
+| `label` | text | yes |  |
+| `attributes` | JSON |  |  |
+| `sort_order` | number |  | default 0 |
+| `source` | one of: platform, own |  | set by the system; default own |
+| `is_customised` | yes/no |  | set by the system; default False |
+| `pack_version` | text |  | set by the system |
+
 ## 5. State / region
 
-Reference list; drives state rules (PT, LWF). India's states are loaded when a client is created.
+Reference list from the masters pack; drives state rules (GST, PT, LWF).
 
 API: `/api/setup/states`
 
@@ -46,10 +67,11 @@ API: `/api/setup/states`
 | `country` | text |  | default IN |
 | `code` | text | yes | format: code; unique per client, not case-sensitive |
 | `name` | text | yes |  |
+| `gst_code` | text |  |  |
 
 ## 2. Legal entity
 
-
+Entities form a tree as deep as the client needs (e.g. Group > Company > Sub-entity). A node that only groups others (is_employer false) needs no PAN; outlets (units) sit under employer entities. Access to an entity includes everything below it.
 
 API: `/api/setup/legal-entities`
 
@@ -65,7 +87,25 @@ API: `/api/setup/legal-entities`
 | `state_rid` | link to state / region |  |  |
 | `registered_address` | long text |  |  |
 | `correspondence_address` | long text |  |  |
-| `signatories` | JSON |  |  |
+| `constitution` | text |  |  |
+| `incorporation_date` | date |  |  |
+| `parent_legal_entity_rid` | link to legal entity |  |  |
+| `entity_level` | text |  | default COMPANY |
+| `is_employer` | yes/no |  | default True |
+
+## 33. Authorised signatory
+
+Dated: valid_from / valid_to are the signing authority's from and to dates.
+
+API: `/api/setup/entity-signatories`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `legal_entity_rid` | link to legal entity | yes |  |
+| `name` | text | yes |  |
+| `designation` | text |  |  |
+| `purpose` | text |  | default general |
+| `person_rid` | link to person |  |  |
 
 ## 6. Location
 
@@ -95,6 +135,43 @@ API: `/api/setup/entity-locations`
 | `location_rid` | link to location | yes |  |
 
 No two active records with the same legal_entity_rid, location_rid may overlap in time.
+
+## 35. Employee salary account
+
+Where an employee's salary is paid (feeds the payroll bank file). Dated: one account in force at a time; to switch accounts from a date, change the record with effective_from (history is kept). Number encrypted, shown masked.
+
+API: `/api/hr/employee-bank-accounts`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `person_rid` | link to person | yes |  |
+| `account_holder_name` | text | yes |  |
+| `bank_name` | text | yes |  |
+| `ifsc` | text | yes | format: ifsc |
+| `account_number` | encrypted text | yes | format: account |
+| `account_type` | one of: savings, current |  | default savings |
+
+No two active records with the same person_rid may overlap in time.
+
+## 34. Outlet
+
+Operating unit (hotel, restaurant, cafe...) of one legal entity, at a site (location). One site can host several outlets, of different entities.
+
+API: `/api/setup/outlets`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `code` | text | yes | format: code; unique per client, not case-sensitive |
+| `name` | text | yes |  |
+| `legal_entity_rid` | link to legal entity | yes |  |
+| `category` | text | yes |  |
+| `parent_outlet_rid` | link to outlet |  |  |
+| `location_rid` | link to location |  |  |
+| `state_rid` | link to state / region |  |  |
+| `city` | text |  |  |
+| `address` | long text |  |  |
+| `pincode` | text |  | format: pincode |
+| `attendance_radius_m` | number |  |  |
 
 ## 8. Department
 
@@ -166,6 +243,8 @@ API: `/api/setup/persons`
 | `language` | text |  |  |
 | `pan` | encrypted text |  | format: pan |
 | `aadhaar` | encrypted text |  | format: aadhaar |
+| `uan` | encrypted text |  | format: uan |
+| `esic_number` | encrypted text |  | format: esic |
 | `identity_documents` | encrypted JSON |  |  |
 | `emergency_contact` | text |  |  |
 

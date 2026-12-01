@@ -7,6 +7,8 @@ client:
   country: IN
   default_currency: INR
   financial_year_start_month: 4
+  industry: Hospitality
+  time_zone: Asia/Kolkata
 
 database:
   name: hrms_hv             # one database per client

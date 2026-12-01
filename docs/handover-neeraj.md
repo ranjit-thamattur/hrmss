@@ -12,7 +12,7 @@ git checkout qa && git pull          # after the PR is merged; until then:
 ```
 Start your own branch from `qa`: `git checkout -b feature/PEAKHRMS-171-legal-entity-screen`.
 
-## 2. Set-up from a clean checkout (Windows, Git Bash)
+## 2. Set-up from a clean checkout (Windows, Git Bash) - full guide: [RUN-LOCALLY.md](../RUN-LOCALLY.md)
 Needs Docker Desktop (running) and Git. Nothing else.
 ```bash
 docker compose up --build -d          # first time ~2 min: Postgres + local Cognito + API, synthetic demo data

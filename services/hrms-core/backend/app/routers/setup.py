@@ -105,6 +105,23 @@ def build_router(spec: Spec) -> APIRouter:
             return {"location_rid": rid, "year": year, "calendars": [c.code for c in cals],
                     "holidays": [{"date": d, "name": n, "kind": k, "calendar": cc} for d, n, k, cc in hol]}
 
+    if spec.key == "master-items":
+        @r.post("/{rid}/customise", summary="Make this platform row your own: later releases stop changing it")
+        def customise(rid: int, ctx: C) -> dict:
+            from ..core import masters
+
+            row = masters.customise(ctx, rid)
+            ctx.db.commit()
+            return engine.get_record(ctx, spec, row.rid)
+
+        @r.post("/{rid}/reset", summary="Reset a customised platform row: the release's values apply again")
+        def reset(rid: int, ctx: C) -> dict:
+            from ..core import masters
+
+            row = masters.reset(ctx, rid)
+            ctx.db.commit()
+            return engine.get_record(ctx, spec, row.rid)
+
     if spec.key == "number-series":
         @r.get("/{rid}/preview", summary="The next number this series would give (nothing is allocated)")
         def preview(rid: int, ctx: C) -> dict:

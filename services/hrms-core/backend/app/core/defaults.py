@@ -13,12 +13,13 @@ DEFAULT_ROLES = {
     "payroll_preparer": "Payroll preparer",
     "finance_approver": "Finance approver",
     "hod": "Head of department",
+    "outlet_manager": "Outlet manager",
     "employee": "Employee",
 }
 
 ALL = list(ACTIONS)
 MANAGE = ["view", "create", "change", "deactivate", "import", "approve"]
-SENSITIVE_PERSON = ["pan", "aadhaar", "identity_documents"]
+SENSITIVE_PERSON = ["pan", "aadhaar", "uan", "esic_number", "identity_documents"]
 PEOPLE = ("persons", "employment-assignments", "reporting-lines")
 
 
@@ -30,6 +31,7 @@ def default_permissions() -> list[dict[str, Any]]:
         {"role": "hr", "resource": "audit", "actions": ["view"], "scope": "scoped", "masked_fields": []},
         {"role": "hr", "resource": "changes", "actions": ["view", "approve"], "scope": "scoped", "masked_fields": []},
         {"role": "hr", "resource": "client", "actions": ["view"], "scope": "all", "masked_fields": []},
+        {"role": "hr", "resource": "setup", "actions": ["view"], "scope": "all", "masked_fields": []},
     ]
     for key in SPECS:
         hr_actions = ["view"] if key == "role-permissions" else MANAGE
@@ -43,11 +45,19 @@ def default_permissions() -> list[dict[str, Any]]:
     for key in PEOPLE:
         rows.append({"role": "hod", "resource": key, "actions": ["view"], "scope": "team", "masked_fields": SENSITIVE_PERSON})
         rows.append({"role": "employee", "resource": key, "actions": ["view"], "scope": "self", "masked_fields": []})
-    for key in ("legal-entities", "locations", "departments", "designations", "grades", "shifts", "weekly-offs", "leave-types",
-                "holiday-calendars", "employment-types"):
-        for role in ("hod", "employee"):
+    # Outlet manager: people of the chosen outlets (user scope: locations/outlets), sensitive fields masked
+    for key in PEOPLE:
+        rows.append({"role": "outlet_manager", "resource": key, "actions": ["view"], "scope": "scoped", "masked_fields": SENSITIVE_PERSON})
+    rows.append({"role": "outlet_manager", "resource": "client", "actions": ["view"], "scope": "all", "masked_fields": []})
+    for key in LOOKUPS:
+        for role in ("hod", "employee", "outlet_manager"):
             rows.append({"role": role, "resource": key, "actions": ["view"], "scope": "all", "masked_fields": ["pan"]})
     return rows
+
+
+LOOKUPS = ("legal-entities", "locations", "outlets", "departments", "designations", "grades", "shifts", "weekly-offs", "leave-types",
+           "holiday-calendars", "employment-types", "master-items")
+DEFAULT_ROLE_NAMES = ("master_admin", "hr", "payroll_preparer", "finance_approver", "hod", "outlet_manager", "employee")
 
 
 DEFAULT_WORKFLOWS = [

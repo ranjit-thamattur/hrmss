@@ -22,7 +22,7 @@ def test_demo_data_is_loaded(c):
     h = login(c, "admin")
     assert c.get("/api/health").json()["client"] == "HV"
     assert c.get("/api/employee", headers=h).json()["total"] == 27
-    assert c.get("/api/setup/legal-entities", headers=h).json()["total"] == 3
+    assert c.get("/api/setup/legal-entities", headers=h).json()["total"] == 4  # 3 companies + the grouping level
 
 
 def test_onboard_with_two_jobs_and_a_login(c):
@@ -161,3 +161,25 @@ def test_employee_import_csv_and_permissions(c):
     files = {"file": ("employees.csv", csv.encode(), "text/csv")}
     assert c.post("/api/employee/import", headers=login(c, "hr"), files=files, data={"dry_run": "true"}).json()["imported"] == 1
     assert c.post("/api/employee/import", headers=login(c, "employee"), files=files, data={"dry_run": "true"}).status_code == 403
+
+
+# ---------------------------------------------------------------- company setup wizard, phase 1 (synthetic demo)
+def test_demo_outlets_masters_and_review(c):
+    h = login(c, "admin")
+    outlets = c.get("/api/setup/outlets", headers=h, params={"size": 100}).json()
+    assert outlets["total"] == 8
+    by = {o["code"]: o for o in outlets["items"]}
+    assert by["HVH-OOT"]["location_rid"] == by["HVR-OOT"]["location_rid"]  # two companies, one site
+    assert by["HVH-CAFE"]["parent_outlet_rid"] == by["HVH-CHN"]["rid"]
+    sig = c.get("/api/setup/entity-signatories", headers=h).json()
+    assert sig["total"] == 3
+    rv = c.get("/api/setup/review", headers=h).json()
+    grp = next(e for e in rv["structure"]["legal_entities"] if e["code"] == "HVG")
+    assert grp["is_employer"] is False and {e["code"] for e in grp["entities"]} == {"HVH", "HVF"}
+    hvh = next(e for e in grp["entities"] if e["code"] == "HVH")
+    assert [e["code"] for e in hvh["entities"]] == ["HVR"]  # three levels: group > company > sub-entity
+    hotel = next(o for o in hvh["outlets"] if o["code"] == "HVH-CHN")
+    assert [x["code"] for x in hotel["inside"]] == ["HVH-CAFE"]
+    assert rv["can_go_live"] is True, rv["issues"]  # the demo company is complete; HVF without PF/ESI is only a warning
+    assert any(i["issue_code"] == "REGISTRATION_MISSING" and i["severity"] == "WARNING" for i in rv["issues"])
+    assert c.get("/api/first-run").json() == {"needed": False}

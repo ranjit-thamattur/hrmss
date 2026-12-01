@@ -15,7 +15,7 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .. import models as m
 from . import numbering
@@ -30,18 +30,134 @@ def bad(msg: str, code: int = 422) -> HTTPException:
     return HTTPException(code, msg)
 
 
+def master_value(ctx: Ctx, master_type: str, code: str | None, on: date) -> m.MasterItem | None:
+    """The active master item of a type with this code (codes are stored upper case)."""
+    if not code:
+        return None
+    mi = m.MasterItem
+    return ctx.db.scalar(select(mi).where(mi.client_id == ctx.client_id, mi.master_type == master_type, mi.code == str(code).strip().upper(),
+                                          current(mi, on), mi.is_active.is_(True)).limit(1))
+
+
+def _need_master(ctx: Ctx, master_type: str, code: str | None, on: date, label: str) -> str | None:
+    if not code:
+        return None
+    code = str(code).strip().upper()
+    if master_value(ctx, master_type, code, on) is None:
+        mi = m.MasterItem
+        known = sorted(set(ctx.db.scalars(select(mi.code).where(mi.client_id == ctx.client_id, mi.master_type == master_type,
+                                                                current(mi, on), mi.is_active.is_(True)))))
+        raise bad(f"{label} '{code}' is not in Masters ({master_type}). Known: {', '.join(known) or 'none'}. Add it in Settings > Masters.")
+    return code
+
+
+def master_item(ctx: Ctx, spec: Spec, v: dict, start: date, end: date | None, rid: int | None, op: str) -> dict:
+    v["code"] = str(v.get("code") or "").strip().upper()
+    mi = m.MasterItem
+    clash = ctx.db.scalar(select(mi.rid).where(mi.client_id == ctx.client_id, mi.master_type == v.get("master_type"), mi.code == v["code"],
+                                               mi.is_active.is_(True), mi.rid != rid if rid is not None else mi.rid.isnot(None)).limit(1))
+    if clash is not None:
+        raise bad(f"{v.get('master_type')} '{v['code']}' already exists (record {clash}). Codes are not case-sensitive.", 409)
+    if op == "create" and not v.get("source"):
+        v["source"] = "own"
+    v["is_customised"] = bool(v.get("is_customised"))
+    if op == "change" and not ctx.system and v.get("source") == "platform" and not v["is_customised"]:
+        raise bad("This row comes with the release and is updated by it. Customise it first (POST .../customise), then edit it.", 409)
+    if v.get("attributes") is not None and not isinstance(v["attributes"], dict):
+        raise bad("attributes must be a JSON object.")
+    return v
+
+
 def legal_entity(ctx: Ctx, spec: Spec, v: dict, start: date, end: date | None, rid: int | None, op: str) -> dict:
-    sig = v.get("signatories")
-    if sig is not None:
-        if not isinstance(sig, list) or not all(isinstance(s, dict) and s.get("name") for s in sig):
-            raise bad("Signatories must be a list of {name, designation, valid_from, valid_to}.")
-        for s in sig:
-            for k in ("valid_from", "valid_to"):
-                if s.get(k):
-                    try:
-                        date.fromisoformat(str(s[k]))
-                    except ValueError as e:
-                        raise bad(f"Signatory {s['name']}: {k} must be a date (YYYY-MM-DD).") from e
+    v["constitution"] = _need_master(ctx, "entity_constitution", v.get("constitution"), start, "Constitution")
+    v["entity_level"] = _need_master(ctx, "entity_level", v.get("entity_level") or "COMPANY", start, "Entity level")
+    v["is_employer"] = True if v.get("is_employer") is None else bool(v["is_employer"])
+    parent = v.get("parent_legal_entity_rid")
+    if parent is not None:
+        if rid is not None and parent == rid:
+            raise bad("An entity cannot be under itself.")
+        seen, cur = {rid}, parent
+        while cur is not None:
+            if cur in seen:
+                raise bad("That parent would make a loop of entities under each other.")
+            seen.add(cur)
+            row = at(ctx, spec, cur, start)
+            cur = row.parent_legal_entity_rid if row is not None else None
+    if op == "change" and rid is not None and not v["is_employer"]:
+        _not_employing(ctx, rid, start, _code_of(ctx, spec, rid, start))
+    if v.get("incorporation_date") and v["incorporation_date"] > ctx.today:
+        raise bad("Incorporation date cannot be in the future.")
+    return v
+
+
+def _code_of(ctx: Ctx, spec: Spec, rid: int | None, on: date) -> str:
+    row = at(ctx, spec, rid, on) if rid is not None else None
+    return getattr(row, spec.code_field or "rid", None) or str(rid) if row is not None else str(rid)
+
+
+def _employer(ctx: Ctx, le_rid: int | None, on: date, what: str) -> None:
+    le = at(ctx, SPECS["legal-entities"], le_rid, on) if le_rid is not None else None
+    if le is not None and le.is_employer is False:
+        raise bad(f"{le.code} only groups other entities (not an employer), so it cannot have {what}. Use an entity below it.")
+
+
+def _not_employing(ctx: Ctx, rid: int, on: date, code: str) -> None:
+    ea, o = m.EmploymentAssignment, m.Outlet
+    if ctx.db.scalar(select(ea.rid).where(ea.client_id == ctx.client_id, ea.legal_entity_rid == rid, ea.is_active.is_(True),
+                                          overlapping(ea, on, None)).limit(1)) or \
+            ctx.db.scalar(select(o.rid).where(o.client_id == ctx.client_id, o.legal_entity_rid == rid, o.is_active.is_(True),
+                                              overlapping(o, on, None)).limit(1)):
+        raise bad(f"{code} has outlets or employees, so it must stay an employer. Move them first.", 409)
+
+
+def outlet(ctx: Ctx, spec: Spec, v: dict, start: date, end: date | None, rid: int | None, op: str) -> dict:
+    """Outlet = operating unit of one legal entity at a site (location). Fills the site from the address when none is given,
+    and makes sure the entity is linked to that site (entity at location) from the outlet's start date."""
+    from . import engine  # engine imports hooks
+
+    _employer(ctx, v.get("legal_entity_rid"), start, "outlets")
+    v["category"] = _need_master(ctx, "outlet_category", v.get("category"), start, "Outlet category")
+    parent = v.get("parent_outlet_rid")
+    if parent is not None:
+        if rid is not None and parent == rid:
+            raise bad("An outlet cannot be inside itself.")
+        seen, cur = {rid}, parent
+        while cur is not None:
+            if cur in seen:
+                raise bad("That parent would make a loop of outlets inside each other.")
+            seen.add(cur)
+            row = at(ctx, spec, cur, start)
+            cur = row.parent_outlet_rid if row is not None else None
+    loc_rid = v.get("location_rid")
+    if loc_rid is None:
+        if op != "create":
+            raise bad("An outlet needs a site (location_rid).")
+        if not v.get("state_rid"):
+            raise bad("Give the outlet's state (state_rid), or an existing site (location_rid).")
+        locs = SPECS["locations"]
+        lm = m.Location
+        code = v["code"]
+        if ctx.db.scalar(select(lm.rid).where(lm.client_id == ctx.client_id, func.lower(lm.code) == code.lower()).limit(1)) is not None:
+            code = f"{code}-SITE"[:30]
+        site = engine.create(ctx, locs, {"code": code, "name": v["name"], "state_rid": v["state_rid"], "city": v.get("city"),
+                                         "address": v.get("address"), "pincode": v.get("pincode")}, start, None, "Site of outlet " + v["code"])
+        v["location_rid"] = loc_rid = site.rid
+    else:
+        site = at(ctx, SPECS["locations"], loc_rid, start)
+        if site is not None:
+            if v.get("state_rid") and v["state_rid"] != site.state_rid:
+                raise bad(f"The outlet's state differs from its site's state (site {site.code}).")
+            v["state_rid"] = site.state_rid
+            for k in ("city", "address", "pincode"):
+                v[k] = v.get(k) or getattr(site, k)
+    el = m.EntityLocation
+    linked = ctx.db.scalar(select(el.rid).where(el.client_id == ctx.client_id, el.legal_entity_rid == v["legal_entity_rid"],
+                                                el.location_rid == loc_rid, el.is_active.is_(True), overlapping(el, start, start)).limit(1))
+    if linked is None:
+        engine.create(ctx, SPECS["entity-locations"], {"legal_entity_rid": v["legal_entity_rid"], "location_rid": loc_rid}, start, None,
+                      "Outlet " + v["code"])
+    if v.get("attendance_radius_m") is not None and not (0 < v["attendance_radius_m"] <= 5000):
+        raise bad("Attendance radius must be between 1 and 5000 metres.")
     return v
 
 
@@ -211,13 +327,16 @@ def role_permission(ctx: Ctx, spec: Spec, v: dict, start: date, end: date | None
 
 def assignment(ctx: Ctx, spec: Spec, v: dict, start: date, end: date | None, rid: int | None, op: str) -> dict:
     le, loc, dep = v.get("legal_entity_rid"), v.get("location_rid"), v.get("department_rid")
+    _employer(ctx, le, start, "employees")
     el, de = m.EntityLocation, m.DepartmentEntity
     if not ctx.db.scalar(select(el.rid).where(el.client_id == ctx.client_id, current(el, start), el.is_active.is_(True),
                                               el.legal_entity_rid == le, el.location_rid == loc).limit(1)):
-        raise bad(f"Legal entity {le} does not operate at location {loc} on {start}. Link them first (entity at location).")
+        raise bad(f"Legal entity {_code_of(ctx, SPECS['legal-entities'], le, start)} does not operate at location "
+                  f"{_code_of(ctx, SPECS['locations'], loc, start)} on {start}. Link them first (entity at location).")
     if not ctx.db.scalar(select(de.rid).where(de.client_id == ctx.client_id, current(de, start), de.is_active.is_(True),
                                               de.department_rid == dep, de.legal_entity_rid == le).limit(1)):
-        raise bad(f"Department {dep} is not part of legal entity {le} on {start}. Link them first (department in entity).")
+        raise bad(f"Department {_code_of(ctx, SPECS['departments'], dep, start)} is not part of legal entity "
+                  f"{_code_of(ctx, SPECS['legal-entities'], le, start)} on {start}. Link them first (department in entity).")
     cc = active_at(ctx, "cost-centres", v.get("cost_centre_rid"), start)
     if cc is not None and cc.legal_entity_rid != le:
         raise bad("The cost centre belongs to another legal entity.")
@@ -249,6 +368,7 @@ def reporting_line(ctx: Ctx, spec: Spec, v: dict, start: date, end: date | None,
 
 
 HOOKS: dict[str, Hook] = {
+    "master_item": master_item, "outlet": outlet,
     "legal_entity": legal_entity, "department": department, "person": person, "statutory": statutory,
     "holiday_calendar": holiday_calendar, "payroll_calendar": payroll_calendar, "grade": grade, "employment_type": employment_type,
     "shift": shift, "weekly_off": weekly_off, "policy": policy, "number_series": number_series, "approval_workflow": approval_workflow,

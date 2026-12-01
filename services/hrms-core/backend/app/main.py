@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .client_package import get_client_package
 from .config import get_settings
-from .routers import auth, setup, users
+from .routers import auth, branding, first_run, review, setup, users
 
 settings = get_settings()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -21,7 +21,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 def create_app() -> FastAPI:
     app = FastAPI(title=settings.app_name, version=settings.version,
-                  description="HRMS core: Company Setup (entities 1-31, stage 1-2), employee onboarding, users and roles, "
+                  description="HRMS core: first-run, masters, Company Setup (entities 1-34), review and go-live, employee onboarding, users and roles, "
                               "backdated-change approvals and the audit log. Records are versioned (valid_from/valid_to) and never deleted.")
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
@@ -30,6 +30,9 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=409, content={"detail": "This conflicts with existing data (duplicate or linked record)."})
 
     app.include_router(auth.router)
+    app.include_router(first_run.router)
+    app.include_router(branding.router)
+    app.include_router(review.router)
     app.include_router(setup.extra)
     for r in setup.routers:
         app.include_router(r)

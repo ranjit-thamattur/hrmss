@@ -35,7 +35,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Peak HRMS"
     environment: str = "local"  # local | dev | test (laptops, synthetic data) · qa | prod (real client data)
-    version: str = "2.0.0"
+    version: str = "2.1.0"
 
     # The client this deployment serves: its YAML file, and where its backend package lives (native runs).
     client_config: str = ""
@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     storage_dir: str = "./storage"
     s3_bucket: str = ""
     cors_origins: str = "http://localhost:5173,http://localhost:8080"
+
+    # First-run (wireframe step 0): one-time token from the client's Secrets Manager, injected as an environment variable
+    # by infrastructure. Empty = browser first-run is switched off (use: python -m app.admin create-admin).
+    setup_token: str = ""
 
     seed_demo: bool = True  # synthetic demo data; ignored outside local/dev/test
     demo_password: str = "Peak@12345"

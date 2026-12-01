@@ -112,7 +112,11 @@ class CognitoIdentity:
     def bootstrap(self, db: Session) -> None:
         """Create the pool, app client and role groups once (cognito-local). On AWS they are set up by the
         infrastructure owner (PEAKHRMS-132) and passed in COGNITO_USER_POOL_ID / COGNITO_CLIENT_ID."""
-        if settings.cognito_user_pool_id or db.get(m.AppSetting, "cognito_user_pool_id"):
+        if settings.cognito_user_pool_id:
+            return
+        existing = db.get(m.AppSetting, "cognito_user_pool_id")
+        if existing is not None:  # cognito-local pool from an earlier start: add role groups added by newer releases
+            self._groups(existing.value)
             return
         pool = self.client.create_user_pool(
             PoolName=f"hrms-{str(settings.client.get('client', {}).get('code', 'core')).lower()}",
@@ -121,15 +125,24 @@ class CognitoIdentity:
         )["UserPool"]["Id"]
         client = self.client.create_user_pool_client(UserPoolId=pool, ClientName="hrms-web", GenerateSecret=False,
                                                      ExplicitAuthFlows=["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"])["UserPoolClient"]["ClientId"]
-        for role, label in DEFAULT_ROLES.items():
-            try:
-                self.client.create_group(UserPoolId=pool, GroupName=role, Description=label)
-            except Exception as e:  # noqa: BLE001 - group may already exist / not supported locally
-                log.warning("create_group %s: %s", role, e)
+        self._groups(pool)
         db.merge(m.AppSetting(key="cognito_user_pool_id", value=pool))
         db.merge(m.AppSetting(key="cognito_client_id", value=client))
         db.commit()
         log.info("Cognito bootstrap: pool %s client %s", pool, client)
+
+    def _groups(self, pool: str) -> None:
+        try:
+            have = {g["GroupName"] for g in self.client.list_groups(UserPoolId=pool).get("Groups", [])}
+        except Exception:  # noqa: BLE001 - listing not supported: try to create all
+            have = set()
+        for role, label in DEFAULT_ROLES.items():
+            if role in have:
+                continue
+            try:
+                self.client.create_group(UserPoolId=pool, GroupName=role, Description=label)
+            except Exception as e:  # noqa: BLE001 - group may already exist / not supported locally
+                log.warning("create_group %s: %s", role, e)
 
     @staticmethod
     def _code(e: Exception) -> str:

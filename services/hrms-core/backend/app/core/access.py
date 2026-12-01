@@ -95,6 +95,24 @@ class Scope:
         return {"entity": self.entities, "location": self.locations, "department": self.departments}[dim]
 
 
+def entity_descendants(ctx: Ctx, roots: set[int]) -> set[int]:
+    """The entities given plus every entity below them in the hierarchy (today), however many levels deep."""
+    if not roots:
+        return set()
+    le = m.LegalEntity
+    kids: dict[int, list[int]] = {}
+    for rid, parent in ctx.db.execute(select(le.rid, le.parent_legal_entity_rid).where(
+            le.client_id == ctx.client_id, current(le, ctx.today), le.is_active.is_(True), le.parent_legal_entity_rid.isnot(None))):
+        kids.setdefault(parent, []).append(rid)
+    out, todo = set(roots), list(roots)
+    while todo:
+        for k in kids.get(todo.pop(), []):
+            if k not in out:
+                out.add(k)
+                todo.append(k)
+    return out
+
+
 def resolve_scope(ctx: Ctx, mode: str) -> Scope:
     key = f"scope:{mode}"
     if key in ctx.cache:
@@ -103,7 +121,7 @@ def resolve_scope(ctx: Ctx, mode: str) -> Scope:
         sc = Scope("all")
     elif mode == "scoped":
         u = ctx.user
-        ents = set(u.scope_entity_rids or []) or None
+        ents = entity_descendants(ctx, set(u.scope_entity_rids or [])) or None
         locs = set(u.scope_location_rids or []) or None
         deps = set(u.scope_department_rids or []) or None
         el, de = m.EntityLocation, m.DepartmentEntity
@@ -168,6 +186,13 @@ def scope_conditions(ctx: Ctx, spec: Any, model: Any, sc: Scope) -> list[Any]:
         return [model.rid.in_(L(sc.persons))]
     if special == "assignment":
         return [model.assignment_rid.in_(_assignments_in_scope(ctx, sc))]
+    if special == "person_child":
+        if sc.mode == "scoped":
+            if sc.entities is None and sc.locations is None and sc.departments is None:
+                return []
+            inside, any_job = _persons_in_scope(ctx, sc)
+            return [or_(model.person_rid.in_(inside), not_(model.person_rid.in_(any_job)))]
+        return [model.person_rid.in_(L(sc.persons))]
     if special == "owner":
         if sc.mode != "scoped":
             return [or_(and_(model.owner_type == "persons", model.owner_rid.in_(L(sc.persons))),
@@ -241,6 +266,13 @@ def check_write(ctx: Ctx, spec: Any, mode: str, values: dict[str, Any], rid: int
         ok = ctx.db.scalar(select(m.EmploymentAssignment.rid).where(m.EmploymentAssignment.rid == values["assignment_rid"],
                                                                      m.EmploymentAssignment.rid.in_(_assignments_in_scope(ctx, sc))).limit(1))
         if ok is None:
+            raise out
+    if spec.scope_special == "person_child" and values.get("person_rid") is not None:
+        from .specs import SPECS
+
+        conds = scope_conditions(ctx, SPECS["persons"], m.Person, sc)
+        if conds and ctx.db.scalar(select(m.Person.rid).where(m.Person.client_id == ctx.client_id, m.Person.rid == values["person_rid"],
+                                                              *conds).limit(1)) is None:
             raise out
     if spec.key == "persons" and rid is not None:
         conds = scope_conditions(ctx, spec, m.Person, sc)

@@ -55,6 +55,14 @@ def prepare() -> None:
         db.commit()
         print(f"Client {client.code} ({client.name}) ready in database {s.db_name}.", flush=True)
 
+        from .core.masters import sync
+
+        res = sync(db, client)
+        db.commit()
+        if res["version"]:
+            print(f"Masters pack {res['version']}: {res['created']} added, {res['updated']} updated, "
+                  f"{res['kept_client_rows']} client rows kept.", flush=True)
+
         if s.auth_mode == "cognito" and s.cognito_bootstrap:
             try:
                 get_identity().bootstrap(db)

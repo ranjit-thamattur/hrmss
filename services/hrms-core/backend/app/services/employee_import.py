@@ -28,7 +28,8 @@ from ..core.importer import _by_code, _date
 from . import onboarding
 
 PERSON_COLS = ["first_name", "middle_name", "last_name", "preferred_name", "date_of_birth", "gender", "email", "phone", "address",
-               "language", "pan", "aadhaar", "emergency_contact"]
+               "language", "pan", "aadhaar", "uan", "esic_number", "emergency_contact"]
+BANK_COLS = ["bank_account_number", "bank_ifsc", "bank_name", "account_holder_name"]
 JOB_REFS = {  # column -> (assignment field, catalogue entity looked up by code)
     "legal_entity_code": ("legal_entity_rid", "legal-entities"),
     "location_code": ("location_rid", "locations"),
@@ -42,7 +43,7 @@ JOB_REFS = {  # column -> (assignment field, catalogue entity looked up by code)
 }
 REQUIRED_JOB = ["legal_entity_code", "location_code", "department_code", "designation_code"]
 OTHER_COLS = ["pay_share", "is_primary", "joining_date", "reports_to_employee_number", "login_email", "login_roles"]
-COLUMNS = ["person_ref", *PERSON_COLS, *JOB_REFS, *OTHER_COLS]
+COLUMNS = ["person_ref", *PERSON_COLS, *JOB_REFS, *OTHER_COLS, *BANK_COLS]
 
 HELP = {
     "person_ref": "Same value on several rows = one person with several jobs. Empty = a new person per row",
@@ -56,6 +57,10 @@ HELP = {
     "reports_to_employee_number": "Line manager's employee number (already in the system, or on an earlier row)",
     "login_email": "Gives the person a login (one per person). Not created on a dry run",
     "login_roles": "Roles separated by ; (default employee)",
+    "uan": "12-digit UAN (PF). Kept encrypted; shown masked", "esic_number": "10-digit ESIC IP number. Kept encrypted; shown masked",
+    "bank_account_number": "Salary account number (encrypted, shown masked). Give it with bank_ifsc and bank_name",
+    "bank_ifsc": "IFSC of the salary account", "bank_name": "Bank of the salary account",
+    "account_holder_name": "Name on the account (default: the person's name)",
 }
 
 
@@ -202,6 +207,10 @@ def import_file(ctx: Ctx, content: bytes, dry_run: bool, mapping: str | dict | N
         person = _person(first, errors)
         jobs = [_job(ctx, raw, errors) for _, raw in items]
         login_email = next((_text(raw.get("login_email")) for _, raw in items if _text(raw.get("login_email"))), None)
+        bank = {"account_number": _text(first.get("bank_account_number")), "ifsc": _text(first.get("bank_ifsc")),
+                "bank_name": _text(first.get("bank_name")), "account_holder_name": _text(first.get("account_holder_name"))}
+        if any(bank.values()) and not all(bank[k] for k in ("account_number", "ifsc", "bank_name")):
+            errors.append("Salary account: give bank_account_number, bank_ifsc and bank_name together")
         roles = next((_text(raw.get("login_roles")) for _, raw in items if _text(raw.get("login_roles"))), None)
         body = None
         if not errors:
@@ -210,6 +219,7 @@ def import_file(ctx: Ctx, content: bytes, dry_run: bool, mapping: str | dict | N
                 if login_email and not dry_run:  # never create real sign-ins on a dry run
                     login = {"email": login_email, "roles": [x.strip() for x in (roles or "employee").split(";") if x.strip()]}
                 body = onboarding.OnboardIn(person=person, assignments=[{k: v for k, v in j.items() if v is not None} for j in jobs],
+                                            salary_account=bank if bank["account_number"] else None,
                                             login=login, change_reason="Employee master import")
             except ValidationError as e:
                 errors += [f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors()]
