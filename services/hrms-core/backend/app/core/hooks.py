@@ -30,13 +30,15 @@ def bad(msg: str, code: int = 422) -> HTTPException:
     return HTTPException(code, msg)
 
 
-def master_value(ctx: Ctx, master_type: str, code: str | None, on: date) -> m.MasterItem | None:
-    """The active master item of a type with this code (codes are stored upper case)."""
+def master_value(ctx: Ctx, master_type: str, code: str | None, on: date | None = None) -> m.MasterItem | None:
+    """The master item of a type with this code that is active TODAY (codes are stored upper case).
+    Masters are reference lists: a record dated in the past is checked against today's list, not the list on its start date
+    (the pack is loaded on the day of the release)."""
     if not code:
         return None
     mi = m.MasterItem
     return ctx.db.scalar(select(mi).where(mi.client_id == ctx.client_id, mi.master_type == master_type, mi.code == str(code).strip().upper(),
-                                          current(mi, on), mi.is_active.is_(True)).limit(1))
+                                          current(mi, ctx.today), mi.is_active.is_(True)).limit(1))
 
 
 def _need_master(ctx: Ctx, master_type: str, code: str | None, on: date, label: str) -> str | None:
@@ -46,7 +48,7 @@ def _need_master(ctx: Ctx, master_type: str, code: str | None, on: date, label: 
     if master_value(ctx, master_type, code, on) is None:
         mi = m.MasterItem
         known = sorted(set(ctx.db.scalars(select(mi.code).where(mi.client_id == ctx.client_id, mi.master_type == master_type,
-                                                                current(mi, on), mi.is_active.is_(True)))))
+                                                                current(mi, ctx.today), mi.is_active.is_(True)))))
         raise bad(f"{label} '{code}' is not in Masters ({master_type}). Known: {', '.join(known) or 'none'}. Add it in Settings > Masters.")
     return code
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import sys
 import time
+import traceback
 
 from sqlalchemy import create_engine, text
 
@@ -67,7 +68,7 @@ def prepare() -> None:
             try:
                 get_identity().bootstrap(db)
             except Exception as e:  # noqa: BLE001 - the API still starts; sign-in shows the problem
-                log.error("Cognito bootstrap failed: %s", e)
+                print(f"ERROR Cognito bootstrap failed: {e}", file=sys.stderr, flush=True)
 
         if s.seed_demo and s.demo_data_allowed:
             pkg = get_client_package()
@@ -78,7 +79,8 @@ def prepare() -> None:
                     db.commit()
                 except Exception as e:  # noqa: BLE001 - demo data must never stop the API
                     db.rollback()
-                    log.exception("Demo data not loaded: %s", e)
+                    # print, not logging: alembic's fileConfig() disables loggers created before it runs
+                    print(f"ERROR Demo data not loaded: {getattr(e, 'detail', e)}\n{traceback.format_exc()}", file=sys.stderr, flush=True)
         elif s.seed_demo:
             print(f"SEED_DEMO ignored: ENVIRONMENT={s.environment} holds real client data only.", flush=True)
 

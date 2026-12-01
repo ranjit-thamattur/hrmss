@@ -9,7 +9,7 @@ every start-up. No screen is needed to load them.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -25,6 +25,7 @@ from .defaults import INDIA_STATES, default_permissions
 from .specs import SPECS
 
 PACK_DIR = Path(__file__).resolve().parents[1] / "masters"
+START = date(2000, 1, 1)  # platform rows apply from a fixed early date, like the states, so as_of reads of old dates see them
 MI = SPECS["master-items"]
 SETTING = "masters_pack"
 
@@ -69,7 +70,7 @@ def sync(db: Session, client: m.Client) -> dict[str, Any]:
             want = {"label": item["label"], "attributes": item.get("attributes"), "sort_order": item.get("sort_order", n * 10)}
             row = _current_item(ctx, master_type, code)
             if row is None:
-                engine.create(ctx, MI, {"master_type": master_type, "code": code, **want}, ctx.today, None, f"Masters pack {version}",
+                engine.create(ctx, MI, {"master_type": master_type, "code": code, **want}, START, None, f"Masters pack {version}",
                               system_values={"source": "platform", "is_customised": False, "pack_version": version})
                 out["created"] += 1
             elif row.source != "platform" or row.is_customised:
