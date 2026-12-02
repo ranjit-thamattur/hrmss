@@ -5,18 +5,18 @@ engine, so every step keeps the eleven rules (dating, no overlaps, deactivate-ne
 
 | Wizard step | Status | API |
 |---|---|---|
-| 0 First-run | **Phase 1 - built** | `GET /api/first-run`, `POST /api/first-run/verify`, `POST /api/first-run/admin` |
-| 0A Masters | **Phase 1 - built** | `/api/setup/master-items` (+ `/{rid}/customise`, `/{rid}/reset`), states with GST codes |
-| 1 Legal entities | **Phase 1 - built** | `/api/setup/legal-entities` (+ constitution, incorporation date), `/api/setup/entity-signatories` |
-| 2 Outlets | **Phase 1 - built** | `/api/setup/outlets` (site created from the address; parent outlet; attendance radius) |
-| 3 Registrations | Phase 2 | today: `/api/setup/statutory-registrations` (entity + type + state) |
-| 4 Bank accounts | Phase 2 | today: `/api/setup/bank-accounts` |
-| 5 Departments & designations | Phase 2 | today: departments, department-entities, designations, grades, employment types, cost centres |
+| 0 First-run | **Built (PEAKHRMS-181)** | `GET /api/first-run`, `POST /api/first-run/verify`, `POST /api/first-run/admin` |
+| 0A Masters | **Built (PEAKHRMS-181)** | `/api/setup/master-items` (+ `/{rid}/customise`, `/{rid}/reset`), states with GST codes |
+| 1 Legal entities | **Built (PEAKHRMS-181)**; TAN/CIN/GSTIN encryption in PEAKHRMS-182 | `/api/setup/legal-entities` (+ constitution, incorporation date), `/api/setup/entity-signatories` |
+| 2 Outlets | **Built (PEAKHRMS-181)** | `/api/setup/outlets` (site created from the address; parent outlet; attendance radius) |
+| 3 Registrations | PEAKHRMS-182 | today: `/api/setup/statutory-registrations` (entity + type + state) |
+| 4 Bank accounts | PEAKHRMS-182 (IFSC from RBI's list) | today: `/api/setup/bank-accounts` |
+| 5 Departments & designations | PEAKHRMS-182 (+ actual headcount) | today: departments, department-entities, designations, grades, employment types, cost centres |
 | 6 Employee numbering | Phase 3 | today: `/api/setup/number-series` |
-| 7 Holidays & shifts | Phase 3 | today: holiday calendars, shifts, weekly offs |
+| 7 Holidays & shifts | PEAKHRMS-184 (holidays by state + outlet override; shifts/weekly offs by outlet + department override) | today: holiday calendars, shifts, weekly offs |
 | 8 Users & roles | Phase 3 | today: `/api/users`, role permissions |
-| 9 Import employees | Phase 4 | today: `/api/employee/import` (dry run, mapping, multiple jobs) |
-| 10 Review & go-live | **Phase 1 - built** | `GET /api/setup/review`, `/api/setup/review/runs`, `/api/setup/go-live` (+ `/cancel`) |
+| 9 Import employees | Phase 4 (+ PEAKHRMS-183 PF/ESI per employee, PEAKHRMS-188 cost split) | today: `/api/employee/import` (dry run, mapping, multiple jobs) |
+| 10 Review & go-live | **Built (PEAKHRMS-181)** | `GET /api/setup/review`, `/api/setup/review/runs`, `/api/setup/go-live` (+ `/cancel`) |
 
 ## Step 0 - First-run
 - Shown only while the client has no active master admin. `GET /api/first-run` returns only `{needed}`.
