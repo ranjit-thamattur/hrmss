@@ -1,0 +1,25 @@
+# SYNTHETIC demo client "Sunrise Hospitality" (code SUN) - used only to show onboarding a second client on a laptop.
+# A real new client gets exactly this: one YAML file + its own database + its own AWS account (decision 0007).
+# No real company, people or numbers. Not deployed anywhere.
+client:
+  code: SUN
+  name: Sunrise Hospitality
+  country: IN
+  default_currency: INR
+  financial_year_start_month: 4
+  industry: Hospitality
+  time_zone: Asia/Kolkata
+
+database:
+  name: hrms_sun            # its own database, never shared with Hotel Vivek
+
+domain: hrms.sunrise.example
+aws:
+  account_id: "000000000000"   # placeholder: the client's own AWS account
+  region: ap-south-1
+
+# No client package yet: the core Company Setup APIs are enough for setup. A client package (like hotel_vivek)
+# adds the client's own APIs, e.g. /api/employee/add and the employee import.
+
+onboarding:
+  required_person_fields: [first_name, last_name, gender, phone]   # date of birth optional (PEAKHRMS-183)

@@ -1,0 +1,466 @@
+{
+  "format": "peak-hrms.setup-preview",
+  "schemaVersion": 1,
+  "mode": "frontend-mock",
+  "backendConnected": false,
+  "group": {
+    "id": "demo-coast",
+    "name": "Demo Coast Group",
+    "code": "DC",
+    "industry": "Hospitality",
+    "country": "India",
+    "city": "Chennai",
+    "currency": "INR",
+    "timezone": "Asia/Kolkata",
+    "fiscal": "April",
+    "appName": "Coast People",
+    "accent": "#24785f",
+    "welcome": "Good to see you."
+  },
+  "companySetup": {
+    "effectiveFrom": "2026-04-01",
+    "entities": [
+      {
+        "id": "dch",
+        "code": "DCH",
+        "name": "Demo Coast Hotels Pvt Ltd",
+        "short": "Coast Hotels",
+        "state": "Tamil Nadu",
+        "constitution": "PVT_LTD",
+        "pan": "",
+        "status": "Active",
+        "signatories": [
+          {
+            "name": "Demo Director",
+            "designation": "Director"
+          }
+        ]
+      },
+      {
+        "id": "dcf",
+        "code": "DCF",
+        "name": "Demo Coast Foods LLP",
+        "short": "Coast Foods",
+        "state": "Tamil Nadu",
+        "constitution": "LLP",
+        "pan": "",
+        "status": "Active",
+        "signatories": []
+      }
+    ],
+    "outlets": [
+      {
+        "id": "bay",
+        "entity": "dch",
+        "code": "BAY",
+        "name": "Demo Bay Hotel",
+        "category": "Hotel",
+        "city": "Chennai",
+        "pincode": "600001",
+        "inside": "—"
+      },
+      {
+        "id": "bayc",
+        "entity": "dch",
+        "code": "BAYC",
+        "name": "Demo Bay Café",
+        "category": "Café",
+        "city": "Chennai",
+        "pincode": "600001",
+        "inside": "Demo Bay Hotel"
+      },
+      {
+        "id": "pier",
+        "entity": "dch",
+        "code": "PIER",
+        "name": "Demo Pier Restaurant",
+        "category": "Restaurant",
+        "city": "Mahabalipuram",
+        "pincode": "603104",
+        "inside": "—"
+      },
+      {
+        "id": "ck",
+        "entity": "dcf",
+        "code": "CK",
+        "name": "Demo Central Kitchen",
+        "category": "Catering",
+        "city": "Chennai",
+        "pincode": "600032",
+        "inside": "—"
+      }
+    ],
+    "registrations": [
+      {
+        "id": 1,
+        "entity": "dch",
+        "type": "PF (EPFO)",
+        "scope": "Whole company",
+        "number": "",
+        "status": "To fill in QA",
+        "expires": "—"
+      },
+      {
+        "id": 2,
+        "entity": "dch",
+        "type": "ESI",
+        "scope": "Whole company",
+        "number": "",
+        "status": "To fill in QA",
+        "expires": "—"
+      },
+      {
+        "id": 3,
+        "entity": "dch",
+        "type": "Professional tax",
+        "scope": "Tamil Nadu",
+        "number": "",
+        "status": "To fill in QA",
+        "expires": "—"
+      },
+      {
+        "id": 4,
+        "entity": "dcf",
+        "type": "PF (EPFO)",
+        "scope": "Whole company",
+        "number": "",
+        "status": "To fill in QA",
+        "expires": "—"
+      },
+      {
+        "id": 5,
+        "entity": "dcf",
+        "type": "ESI",
+        "scope": "Whole company",
+        "number": "",
+        "status": "To fill in QA",
+        "expires": "—"
+      },
+      {
+        "id": 6,
+        "entity": "dcf",
+        "type": "Professional tax",
+        "scope": "Tamil Nadu",
+        "number": "",
+        "status": "To fill in QA",
+        "expires": "—"
+      }
+    ],
+    "banks": [
+      {
+        "id": 1,
+        "entity": "dch",
+        "bank": "",
+        "branch": "",
+        "ifsc": "",
+        "last4": "",
+        "usage": "Salary",
+        "status": "To fill in QA"
+      },
+      {
+        "id": 2,
+        "entity": "dcf",
+        "bank": "",
+        "branch": "",
+        "ifsc": "",
+        "last4": "",
+        "usage": "Salary",
+        "status": "To fill in QA"
+      }
+    ],
+    "departments": [
+      {
+        "id": 1,
+        "code": "FO",
+        "name": "Front Office",
+        "cost": "FO",
+        "entities": [
+          "DCH",
+          "DCF"
+        ],
+        "active": true
+      },
+      {
+        "id": 2,
+        "code": "HK",
+        "name": "Housekeeping",
+        "cost": "HK",
+        "entities": [
+          "DCH",
+          "DCF"
+        ],
+        "active": true
+      },
+      {
+        "id": 3,
+        "code": "FB",
+        "name": "Food and Beverage",
+        "cost": "FB",
+        "entities": [
+          "DCH",
+          "DCF"
+        ],
+        "active": true
+      },
+      {
+        "id": 4,
+        "code": "KIT",
+        "name": "Kitchen",
+        "cost": "KIT",
+        "entities": [
+          "DCH",
+          "DCF"
+        ],
+        "active": true
+      },
+      {
+        "id": 5,
+        "code": "ENG",
+        "name": "Engineering",
+        "cost": "ENG",
+        "entities": [
+          "DCH",
+          "DCF"
+        ],
+        "active": true
+      },
+      {
+        "id": 6,
+        "code": "HR",
+        "name": "Human Resources",
+        "cost": "HR",
+        "entities": [
+          "DCH",
+          "DCF"
+        ],
+        "active": true
+      },
+      {
+        "id": 7,
+        "code": "FIN",
+        "name": "Finance",
+        "cost": "FIN",
+        "entities": [
+          "DCH",
+          "DCF"
+        ],
+        "active": true
+      }
+    ],
+    "designations": [
+      {
+        "id": 1,
+        "code": "GM",
+        "name": "General Manager",
+        "department": "Front Office",
+        "grade": "G4"
+      },
+      {
+        "id": 2,
+        "code": "FOM",
+        "name": "Front Office Manager",
+        "department": "Front Office",
+        "grade": "G4"
+      },
+      {
+        "id": 3,
+        "code": "FOE",
+        "name": "Front Office Executive",
+        "department": "Front Office",
+        "grade": "G2"
+      },
+      {
+        "id": 4,
+        "code": "HKS",
+        "name": "Housekeeping Supervisor",
+        "department": "Housekeeping",
+        "grade": "G3"
+      },
+      {
+        "id": 5,
+        "code": "RA",
+        "name": "Room Attendant",
+        "department": "Housekeeping",
+        "grade": "G1"
+      },
+      {
+        "id": 6,
+        "code": "STW",
+        "name": "Steward",
+        "department": "Food and Beverage",
+        "grade": "G1"
+      },
+      {
+        "id": 7,
+        "code": "CDP",
+        "name": "Chef de Partie",
+        "department": "Kitchen",
+        "grade": "G2"
+      },
+      {
+        "id": 8,
+        "code": "CMS",
+        "name": "Commis",
+        "department": "Kitchen",
+        "grade": "G1"
+      },
+      {
+        "id": 9,
+        "code": "TEC",
+        "name": "Technician",
+        "department": "Engineering",
+        "grade": "G2"
+      },
+      {
+        "id": 10,
+        "code": "HRE",
+        "name": "HR Executive",
+        "department": "Human Resources",
+        "grade": "G2"
+      },
+      {
+        "id": 11,
+        "code": "ACC",
+        "name": "Accountant",
+        "department": "Finance",
+        "grade": "G2"
+      }
+    ],
+    "grades": [
+      {
+        "code": "G1",
+        "name": "Staff",
+        "level": 1
+      },
+      {
+        "code": "G2",
+        "name": "Senior staff",
+        "level": 2
+      },
+      {
+        "code": "G3",
+        "name": "Supervisor",
+        "level": 3
+      },
+      {
+        "code": "G4",
+        "name": "Manager",
+        "level": 4
+      }
+    ],
+    "employmentTypes": [
+      "Permanent",
+      "Probation",
+      "Contract",
+      "Trainee"
+    ],
+    "numbering": {
+      "mode": "entity",
+      "keepImported": true,
+      "series": [
+        {
+          "entity": "dch",
+          "prefix": "DCH-",
+          "digits": 4,
+          "next": 1
+        },
+        {
+          "entity": "dcf",
+          "prefix": "DCF-",
+          "digits": 4,
+          "next": 1
+        }
+      ]
+    },
+    "holidays": [
+      {
+        "id": 1,
+        "date": "26 Jan 2027",
+        "name": "Republic Day",
+        "type": "National"
+      },
+      {
+        "id": 2,
+        "date": "01 May 2027",
+        "name": "May Day",
+        "type": "Paid"
+      },
+      {
+        "id": 3,
+        "date": "15 Aug 2027",
+        "name": "Independence Day",
+        "type": "National"
+      },
+      {
+        "id": 4,
+        "date": "02 Oct 2027",
+        "name": "Gandhi Jayanti",
+        "type": "National"
+      }
+    ],
+    "holidayCoverage": false,
+    "shifts": [
+      {
+        "id": 1,
+        "code": "GEN",
+        "name": "General",
+        "start": "09:00",
+        "end": "18:00",
+        "break": "30 min",
+        "scope": "All"
+      },
+      {
+        "id": 2,
+        "code": "MOR",
+        "name": "Morning",
+        "start": "06:00",
+        "end": "14:00",
+        "break": "30 min",
+        "scope": "All"
+      },
+      {
+        "id": 3,
+        "code": "EVE",
+        "name": "Evening",
+        "start": "14:00",
+        "end": "22:00",
+        "break": "30 min",
+        "scope": "All"
+      },
+      {
+        "id": 4,
+        "code": "NGT",
+        "name": "Night",
+        "start": "22:00",
+        "end": "06:00",
+        "break": "30 min",
+        "scope": "Hotels"
+      }
+    ],
+    "weeklyOffs": [
+      {
+        "id": 1,
+        "code": "ROT1",
+        "name": "One rotational day each week",
+        "days": [
+          "tuesday"
+        ],
+        "scope": "Outlets"
+      },
+      {
+        "id": 2,
+        "code": "SUN",
+        "name": "Every Sunday",
+        "days": [
+          "sunday"
+        ],
+        "scope": "Head office"
+      }
+    ],
+    "users": [],
+    "employeeImport": {},
+    "previewStatus": "draft",
+    "goLiveDate": null
+  },
+  "_note": "Synthetic demo company. Never put real client data in this repo."
+}

@@ -1,0 +1,108 @@
+{
+  "format": "peak-hrms.setup-preview",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-03T00:00:00.000Z",
+  "mode": "frontend-mock",
+  "backendConnected": false,
+  "group": {
+    "id": "hotel-vivek", "name": "Hotel Vivek Group", "code": "HV", "industry": "Hospitality", "domain": "hotelvivek",
+    "country": "India", "city": "Ooty", "currency": "INR", "timezone": "Asia/Kolkata", "fiscal": "April", "language": "English",
+    "appName": "Peak", "accent": "#5148e5", "navigation": "Charcoal", "density": "Comfortable", "welcome": "Your people, connected.",
+    "modules": ["People", "Attendance", "Payroll", "Performance", "Communications", "Reports"],
+    "admin": "Gerald (HR Manager)", "email": "hr-admin@hotelvivek.example"
+  },
+  "companySetup": {
+    "effectiveFrom": "2026-04-01",
+    "entities": [
+      { "id": "slh", "code": "SLH", "name": "Suresh Lakshan Hotels Pvt Ltd", "short": "Suresh Lakshan Hotels", "state": "Tamil Nadu",
+        "constitution": "PVT_LTD", "pan": "", "tan": "", "gstin": "", "cin": "", "status": "Active", "signatories": [] },
+      { "id": "hvpl", "code": "HVPL", "name": "Hotel Vivek Pvt Ltd", "short": "Hotel Vivek", "state": "Tamil Nadu",
+        "constitution": "PVT_LTD", "pan": "", "tan": "", "gstin": "", "cin": "", "status": "Active", "signatories": [] }
+    ],
+    "outlets": [
+      { "id": "hsl",   "entity": "slh",  "code": "HSL",   "name": "Hotel Sri Lakshmi",   "category": "Hotel",              "city": "Coonoor", "pincode": "643101", "inside": "—",                 "status": "Active" },
+      { "id": "slc",   "entity": "slh",  "code": "SLC",   "name": "Sri Lakshmi Café",    "category": "Café",               "city": "Coonoor", "pincode": "643101", "inside": "Hotel Sri Lakshmi", "status": "Active" },
+      { "id": "rcn",   "entity": "slh",  "code": "RCN",   "name": "Ramachandra Coonoor", "category": "Restaurant",         "city": "Coonoor", "pincode": "643101", "inside": "—",                 "status": "Active" },
+      { "id": "realm", "entity": "slh",  "code": "REALM", "name": "The Realm Coonoor",   "category": "Restaurant",         "city": "Coonoor", "pincode": "643101", "inside": "—",                 "status": "Active" },
+      { "id": "yaal",  "entity": "slh",  "code": "YAAL",  "name": "Yaal Catering",       "category": "Catering",           "city": "Ooty",    "pincode": "643001", "inside": "—",                 "status": "Active" },
+      { "id": "vivek", "entity": "hvpl", "code": "VIVEK", "name": "Hotel Vivek",         "category": "Hotel",              "city": "Ooty",    "pincode": "643001", "inside": "—",                 "status": "Active" },
+      { "id": "hop",   "entity": "hvpl", "code": "HOP",   "name": "Hopscotch",           "category": "Bar and restaurant", "city": "Ooty",    "pincode": "643001", "inside": "Hotel Vivek",       "status": "Active" }
+    ],
+    "registrations": [
+      { "id": 1, "entity": "slh",  "type": "PF (EPFO)",        "scope": "Whole company", "number": "", "status": "To fill in QA", "expires": "—" },
+      { "id": 2, "entity": "slh",  "type": "ESI",              "scope": "Whole company", "number": "", "status": "To fill in QA", "expires": "—" },
+      { "id": 3, "entity": "slh",  "type": "Professional tax", "scope": "Tamil Nadu",    "number": "", "status": "To fill in QA", "expires": "—" },
+      { "id": 4, "entity": "hvpl", "type": "PF (EPFO)",        "scope": "Whole company", "number": "", "status": "To fill in QA", "expires": "—" },
+      { "id": 5, "entity": "hvpl", "type": "ESI",              "scope": "Whole company", "number": "", "status": "To fill in QA", "expires": "—" },
+      { "id": 6, "entity": "hvpl", "type": "Professional tax", "scope": "Tamil Nadu",    "number": "", "status": "To fill in QA", "expires": "—" }
+    ],
+    "banks": [
+      { "id": 1, "entity": "slh",  "bank": "", "branch": "", "ifsc": "", "last4": "", "usage": "Salary", "status": "To fill in QA" },
+      { "id": 2, "entity": "hvpl", "bank": "", "branch": "", "ifsc": "", "last4": "", "usage": "Salary", "status": "To fill in QA" }
+    ],
+    "departments": [
+      { "id": 1, "code": "FO",  "name": "Front Office",      "cost": "FO",  "entities": ["SLH", "HVPL"], "active": true },
+      { "id": 2, "code": "HK",  "name": "Housekeeping",      "cost": "HK",  "entities": ["SLH", "HVPL"], "active": true },
+      { "id": 3, "code": "FB",  "name": "Food and Beverage", "cost": "FB",  "entities": ["SLH", "HVPL"], "active": true },
+      { "id": 4, "code": "KIT", "name": "Kitchen",           "cost": "KIT", "entities": ["SLH", "HVPL"], "active": true },
+      { "id": 5, "code": "ENG", "name": "Engineering",       "cost": "ENG", "entities": ["SLH", "HVPL"], "active": true },
+      { "id": 6, "code": "HR",  "name": "Human Resources",   "cost": "HR",  "entities": ["SLH", "HVPL"], "active": true },
+      { "id": 7, "code": "FIN", "name": "Finance",           "cost": "FIN", "entities": ["SLH", "HVPL"], "active": true }
+    ],
+    "designations": [
+      { "id": 1,  "code": "GM",  "name": "General Manager",         "department": "Front Office",      "grade": "G4" },
+      { "id": 2,  "code": "FOM", "name": "Front Office Manager",    "department": "Front Office",      "grade": "G4" },
+      { "id": 3,  "code": "FOE", "name": "Front Office Executive",  "department": "Front Office",      "grade": "G2" },
+      { "id": 4,  "code": "HKS", "name": "Housekeeping Supervisor", "department": "Housekeeping",      "grade": "G3" },
+      { "id": 5,  "code": "RA",  "name": "Room Attendant",          "department": "Housekeeping",      "grade": "G1" },
+      { "id": 6,  "code": "STW", "name": "Steward",                 "department": "Food and Beverage", "grade": "G1" },
+      { "id": 7,  "code": "CDP", "name": "Chef de Partie",          "department": "Kitchen",           "grade": "G2" },
+      { "id": 8,  "code": "CMS", "name": "Commis",                  "department": "Kitchen",           "grade": "G1" },
+      { "id": 9,  "code": "TEC", "name": "Technician",              "department": "Engineering",       "grade": "G2" },
+      { "id": 10, "code": "HRE", "name": "HR Executive",            "department": "Human Resources",   "grade": "G2" },
+      { "id": 11, "code": "ACC", "name": "Accountant",              "department": "Finance",           "grade": "G2" }
+    ],
+    "grades": [
+      { "code": "G1", "name": "Staff", "level": 1 },
+      { "code": "G2", "name": "Senior staff", "level": 2 },
+      { "code": "G3", "name": "Supervisor", "level": 3 },
+      { "code": "G4", "name": "Manager", "level": 4 }
+    ],
+    "employmentTypes": ["Permanent", "Probation", "Contract", "Trainee"],
+    "numbering": { "mode": "entity", "keepImported": true, "series": [
+      { "entity": "slh",  "prefix": "SLH-",  "digits": 4, "next": 1 },
+      { "entity": "hvpl", "prefix": "HVPL-", "digits": 4, "next": 1 }
+    ] },
+    "holidays": [
+      { "id": 1, "date": "26 Jan 2027", "name": "Republic Day", "type": "National" },
+      { "id": 2, "date": "01 May 2027", "name": "May Day", "type": "Paid" },
+      { "id": 3, "date": "15 Aug 2027", "name": "Independence Day", "type": "National" },
+      { "id": 4, "date": "02 Oct 2027", "name": "Gandhi Jayanti", "type": "National" }
+    ],
+    "holidayCoverage": false,
+    "shifts": [
+      { "id": 1, "code": "GEN", "name": "General", "start": "09:00", "end": "18:00", "break": "30 min", "scope": "All" },
+      { "id": 2, "code": "MOR", "name": "Morning", "start": "06:00", "end": "14:00", "break": "30 min", "scope": "All" },
+      { "id": 3, "code": "EVE", "name": "Evening", "start": "14:00", "end": "22:00", "break": "30 min", "scope": "All" },
+      { "id": 4, "code": "NGT", "name": "Night",   "start": "22:00", "end": "06:00", "break": "30 min", "scope": "Hotels" }
+    ],
+    "weeklyOffs": [
+      { "id": 1, "code": "ROT1", "name": "One rotational day each week", "days": ["tuesday"], "scope": "Outlets" },
+      { "id": 2, "code": "SUN",  "name": "Every Sunday",                 "days": ["sunday"],  "scope": "Head office" }
+    ],
+    "users": [
+      { "id": 1, "name": "Gerald (HR Manager)", "email": "hr-admin@hotelvivek.example", "role": "Master admin", "scope": "Whole group", "status": "Created at first-run", "linked": "Not linked yet" }
+    ],
+    "employeeImport": {},
+    "previewStatus": "draft",
+    "goLiveDate": null
+  },
+  "_toConfirm": [
+    "Third legal entity (brief: 3 entities, 5 locations).",
+    "Pincodes are the town pincodes (Coonoor 643101, Ooty 643001); street addresses come from Gerald.",
+    "PAN/TAN/GSTIN/CIN, PF/ESI/PT numbers and salary bank accounts are blank on purpose: entered in QA only, never in the repo or a laptop.",
+    "Departments, designations, grades, shifts and weekly offs are proposed defaults (same codes as the backend demo); Gerald to confirm.",
+    "Employee number style (per company SLH-0001 / HVPL-0001, or one group series HV-00001).",
+    "Holidays: only fixed national dates shown; the Tamil Nadu list comes with PEAKHRMS-184 (holidays by state)."
+  ]
+}
