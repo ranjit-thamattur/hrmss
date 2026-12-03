@@ -11,16 +11,24 @@ There's no new format. The JSON uses the console's own two export formats, so wh
 | `hotel-vivek.group-onboarding.json` | `peak-hrms.group-onboarding-preview` v1 | The six-step group wizard: profile, brand, companies, modules, primary admin, launch |
 | `hotel-vivek.company-setup.json` | `peak-hrms.setup-preview` v1 | The ten-step company setup: entities, outlets, registrations, banks, departments, designations, grades, types, numbering, holidays, shifts, weekly offs |
 
-`scripts/apply_onboarding_json.py` loads them into a running deployment. It uses only the standard library and does a dry run by default:
+**How the screens talk to the server (agreed 3-Dec with Priyanka/Renjith): one request at the last step, not a POST per screen.**
+The wizard keeps each step's input in the browser (React state / localStorage). Only the final step calls the API, with the whole JSON:
 
-```bash
-python scripts/apply_onboarding_json.py --setup hotel-vivek.company-setup.json --group hotel-vivek.group-onboarding.json      # prints every call
-python scripts/apply_onboarding_json.py --setup ... --group ... --base-url http://localhost:8001 --token "$TOKEN"               # applies them
 ```
+POST /api/setup/wizard/submit?dry_run=true     "Check": validates everything, returns problems + the review; nothing is saved
+POST /api/setup/wizard/submit?dry_run=false    "Submit": saves all of it in ONE transaction, or nothing (422 with the problems)
+```
+
+The response has `saved`, `message`, `created` (counts), `errors` (step, item, message: show them on the step they belong to),
+`left_for_client` (blank PAN/registrations/bank accounts: never invented) and `review` (`can_go_live`, blockers, warnings).
+The per-record endpoints (`POST /api/setup/legal-entities` ...) stay for later edits after go-live and for imports.
+
+Postman: `postman/Wizard-Final-Submit.postman_collection.json` + `postman/wizard-local.postman_environment.json` (see `docs/demo/WIZARD-POSTMAN-DEMO.md`).
+`scripts/apply_onboarding_json.py` posts a saved console JSON the same way from the command line.
 
 Rules:
 - **The HV files stay out of the repo, because the repo is public.** Share them directly. PAN, TAN, GSTIN, CIN, PF/ESI/PT numbers and bank accounts are left blank on purpose. The script never invents them. The client enters them in QA.
-- The script adds three fields to the console format that the console doesn't have yet: `companySetup.effectiveFrom`, `outlets[].pincode` and `weeklyOffs[].days`. Neeraj, please add them to the forms so a console export loads without hand edits.
+- The submit reads three fields the console doesn't have yet: `companySetup.effectiveFrom`, `outlets[].pincode` and `weeklyOffs[].days`. Neeraj, please add them to the forms so a console export loads without hand edits.
 - In `peak-demo-groups-v1`, the group id `hotel` is reserved for the built-in sample, so the file uses `hotel-vivek`.
 
 ## 2. The console doesn't create a deployment (the open question from the meeting)
@@ -28,9 +36,9 @@ Rules:
 Each client is its own deployment: `client.yaml` plus its own database plus its own AWS account. The sequence:
 
 1. **Peak (console):** fill in the six steps, which give the group JSON.
-2. **Infrastructure (Renjith):** create the client's AWS account and stack, set `client.yaml` from the group JSON (the script prints that block in step 0), set `SETUP_TOKEN` and hand the token to the client. The console only shows the status *Requested → Provisioning → Ready*. Saving in the console provisions nothing.
+2. **Peak AWS + infrastructure (Renjith):** the group JSON is stored in Peak's AWS (S3); from it, Renjith's process creates the client's AWS account and stack, sets `client.yaml` from the group JSON (the script prints that block), sets `SETUP_TOKEN` and hands the token to the client. The console only shows the status *Requested → Provisioning → Ready*. Saving in the console provisions nothing.
 3. **First-run (client admin, on the client's own URL):** the screens below.
-4. **Company setup:** the ten steps in the UI, or the script with the company setup JSON.
+4. **Company setup:** the ten steps in the UI; the last step sends the whole JSON once (`/api/setup/wizard/submit`).
 5. **Review & go live:** `GET /api/setup/review`, then `POST /api/setup/go-live`.
 
 ## 3. First-run screens Neeraj needs to build (not in the UI yet)
@@ -45,7 +53,7 @@ Each client is its own deployment: `client.yaml` plus its own database plus its 
 
 The wizard's "Primary admin" step fills in `full_name`/`email` here. It doesn't create the user itself.
 
-## 4. Console fields → backend
+## 4. Console fields → backend (what the final submit does with each part)
 
 | Console | Backend |
 |---|---|

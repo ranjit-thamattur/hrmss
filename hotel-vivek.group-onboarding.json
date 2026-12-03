@@ -1,0 +1,56 @@
+{
+  "format": "peak-hrms.group-onboarding-preview",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-03T00:00:00.000Z",
+  "mode": "frontend-mock",
+  "backendConnected": false,
+  "groupId": "hotel-vivek",
+  "steps": {
+    "groupProfile": {
+      "name": "Hotel Vivek Group",
+      "code": "HV",
+      "industry": "Hospitality",
+      "domain": "hotelvivek",
+      "city": "Ooty",
+      "country": "India"
+    },
+    "brandExperience": {
+      "appName": "Peak",
+      "logo": "",
+      "accent": "#5148e5",
+      "navigation": "Charcoal",
+      "density": "Comfortable",
+      "welcome": "Your people, connected."
+    },
+    "companyStructure": {
+      "entities": [
+        { "id": "slh", "name": "Suresh Lakshan Hotels Pvt Ltd", "code": "SLH" },
+        { "id": "hvpl", "name": "Hotel Vivek Pvt Ltd", "code": "HVPL" }
+      ]
+    },
+    "modulesDefaults": {
+      "modules": ["People", "Attendance", "Payroll", "Performance", "Communications", "Reports"],
+      "currency": "INR",
+      "timezone": "Asia/Kolkata",
+      "fiscal": "April",
+      "language": "English"
+    },
+    "primaryAdmin": {
+      "name": "Gerald (HR Manager)",
+      "email": "hr-admin@hotelvivek.example",
+      "role": "Group administrator"
+    },
+    "reviewLaunch": {
+      "launchDate": "",
+      "confirmed": false,
+      "previewStatus": "Draft"
+    }
+  },
+  "_toConfirm": [
+    "Third legal entity: the brief says 3 entities, 5 locations; only SLH and HVPL are known. Gerald to name the third (or confirm it is 2).",
+    "Primary admin email: placeholder until Gerald gives the real work address (entered in QA only, never in the repo).",
+    "Workspace address 'hotelvivek' and client.yaml domain hrms.hotelvivek.example are placeholders until Renjith sets the real domain.",
+    "Payroll module: shown ON for the wireframes; client.yaml keeps features.payroll=false until the salary sheets arrive.",
+    "Launch date: not agreed yet."
+  ]
+}

@@ -1,0 +1,828 @@
+{
+  "info": {
+    "name": "Peak HRMS - wizard final submit (Demo Coast Group)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "How the wizard screens use the API.\n\n1. Platform console (Peak AWS): the six-step group wizard produces the group JSON; it is stored (S3) and infrastructure provisions the client's own deployment from it. No client API is called here.\n2. First-run on the client's deployment: setup token -> first admin -> sign in.\n3. Company setup wizard: the screens keep every step in the browser; at the LAST step they send ONE request with the whole JSON. dry_run=true checks it, dry_run=false saves all of it or none of it.\n4. Check the result.\n\nRun on a fresh deployment. All data synthetic unless you generated it from a client file."
+  },
+  "variable": [
+    {
+      "key": "tempPassword",
+      "value": ""
+    },
+    {
+      "key": "session",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Platform console (Peak AWS) - no client API",
+      "description": "The six-step group wizard (group profile, brand, company structure, modules, primary admin, review) saves the group JSON (peak-hrms.group-onboarding-preview). It is stored in Peak's AWS (S3) and used to provision the client's own deployment (client.yaml + database + AWS account). Provisioning is infrastructure work (Renjith).",
+      "item": [
+        {
+          "name": "Branding before anyone signs in (public)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/branding",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "branding"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. First-run (client deployment)",
+      "item": [
+        {
+          "name": "2.1 Is first-run needed?",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/first-run",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "first-run"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('fresh deployment', () => pm.expect(pm.response.json().needed).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2 Verify the setup token -> deployment details from client.yaml",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/first-run/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "first-run",
+                "verify"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{setupToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3 Create the first admin (temporary password shown once)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/first-run/admin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "first-run",
+                "admin"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{setupToken}}\",\n  \"details_confirmed\": true,\n  \"full_name\": \"Demo Admin\",\n  \"email\": \"{{adminEmail}}\",\n  \"mobile\": \"+91 90000 00001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [201]', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('tempPassword', pm.response.json().temporary_password);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.4 Sign in -> asked for a new password",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{tempPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('session', pm.response.json().session);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.5 Set own password -> signed in",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/new-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "new-password"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"new_password\": \"{{newPassword}}\",\n  \"session\": \"{{session}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Company setup wizard - final step (ONE request)",
+      "description": "Steps 1-9 on screen only keep data in the browser. Only the last step calls the server, with this body.",
+      "item": [
+        {
+          "name": "3.1 Final step: check (dry_run=true) - nothing saved",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/wizard/submit?dry_run=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "wizard",
+                "submit"
+              ],
+              "query": [
+                {
+                  "key": "dry_run",
+                  "value": "true"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"format\": \"peak-hrms.setup-preview\",\n  \"schemaVersion\": 1,\n  \"mode\": \"frontend-mock\",\n  \"backendConnected\": false,\n  \"group\": {\n    \"id\": \"demo-coast\",\n    \"name\": \"Demo Coast Group\",\n    \"code\": \"DC\",\n    \"industry\": \"Hospitality\",\n    \"country\": \"India\",\n    \"city\": \"Chennai\",\n    \"currency\": \"INR\",\n    \"timezone\": \"Asia/Kolkata\",\n    \"fiscal\": \"April\",\n    \"appName\": \"Coast People\",\n    \"accent\": \"#24785f\",\n    \"welcome\": \"Good to see you.\"\n  },\n  \"companySetup\": {\n    \"effectiveFrom\": \"2026-04-01\",\n    \"entities\": [\n      {\n        \"id\": \"dch\",\n        \"code\": \"DCH\",\n        \"name\": \"Demo Coast Hotels Pvt Ltd\",\n        \"short\": \"Coast Hotels\",\n        \"state\": \"Tamil Nadu\",\n        \"constitution\": \"PVT_LTD\",\n        \"pan\": \"\",\n        \"status\": \"Active\",\n        \"signatories\": [\n          {\n            \"name\": \"Demo Director\",\n            \"designation\": \"Director\"\n          }\n        ]\n      },\n      {\n        \"id\": \"dcf\",\n        \"code\": \"DCF\",\n        \"name\": \"Demo Coast Foods LLP\",\n        \"short\": \"Coast Foods\",\n        \"state\": \"Tamil Nadu\",\n        \"constitution\": \"LLP\",\n        \"pan\": \"\",\n        \"status\": \"Active\",\n        \"signatories\": []\n      }\n    ],\n    \"outlets\": [\n      {\n        \"id\": \"bay\",\n        \"entity\": \"dch\",\n        \"code\": \"BAY\",\n        \"name\": \"Demo Bay Hotel\",\n        \"category\": \"Hotel\",\n        \"city\": \"Chennai\",\n        \"pincode\": \"600001\",\n        \"inside\": \"—\"\n      },\n      {\n        \"id\": \"bayc\",\n        \"entity\": \"dch\",\n        \"code\": \"BAYC\",\n        \"name\": \"Demo Bay Café\",\n        \"category\": \"Café\",\n        \"city\": \"Chennai\",\n        \"pincode\": \"600001\",\n        \"inside\": \"Demo Bay Hotel\"\n      },\n      {\n        \"id\": \"pier\",\n        \"entity\": \"dch\",\n        \"code\": \"PIER\",\n        \"name\": \"Demo Pier Restaurant\",\n        \"category\": \"Restaurant\",\n        \"city\": \"Mahabalipuram\",\n        \"pincode\": \"603104\",\n        \"inside\": \"—\"\n      },\n      {\n        \"id\": \"ck\",\n        \"entity\": \"dcf\",\n        \"code\": \"CK\",\n        \"name\": \"Demo Central Kitchen\",\n        \"category\": \"Catering\",\n        \"city\": \"Chennai\",\n        \"pincode\": \"600032\",\n        \"inside\": \"—\"\n      }\n    ],\n    \"registrations\": [\n      {\n        \"id\": 1,\n        \"entity\": \"dch\",\n        \"type\": \"PF (EPFO)\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 2,\n        \"entity\": \"dch\",\n        \"type\": \"ESI\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 3,\n        \"entity\": \"dch\",\n        \"type\": \"Professional tax\",\n        \"scope\": \"Tamil Nadu\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 4,\n        \"entity\": \"dcf\",\n        \"type\": \"PF (EPFO)\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 5,\n        \"entity\": \"dcf\",\n        \"type\": \"ESI\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 6,\n        \"entity\": \"dcf\",\n        \"type\": \"Professional tax\",\n        \"scope\": \"Tamil Nadu\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      }\n    ],\n    \"banks\": [\n      {\n        \"id\": 1,\n        \"entity\": \"dch\",\n        \"bank\": \"\",\n        \"branch\": \"\",\n        \"ifsc\": \"\",\n        \"last4\": \"\",\n        \"usage\": \"Salary\",\n        \"status\": \"To fill in QA\"\n      },\n      {\n        \"id\": 2,\n        \"entity\": \"dcf\",\n        \"bank\": \"\",\n        \"branch\": \"\",\n        \"ifsc\": \"\",\n        \"last4\": \"\",\n        \"usage\": \"Salary\",\n        \"status\": \"To fill in QA\"\n      }\n    ],\n    \"departments\": [\n      {\n        \"id\": 1,\n        \"code\": \"FO\",\n        \"name\": \"Front Office\",\n        \"cost\": \"FO\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 2,\n        \"code\": \"HK\",\n        \"name\": \"Housekeeping\",\n        \"cost\": \"HK\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 3,\n        \"code\": \"FB\",\n        \"name\": \"Food and Beverage\",\n        \"cost\": \"FB\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 4,\n        \"code\": \"KIT\",\n        \"name\": \"Kitchen\",\n        \"cost\": \"KIT\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 5,\n        \"code\": \"ENG\",\n        \"name\": \"Engineering\",\n        \"cost\": \"ENG\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 6,\n        \"code\": \"HR\",\n        \"name\": \"Human Resources\",\n        \"cost\": \"HR\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 7,\n        \"code\": \"FIN\",\n        \"name\": \"Finance\",\n        \"cost\": \"FIN\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      }\n    ],\n    \"designations\": [\n      {\n        \"id\": 1,\n        \"code\": \"GM\",\n        \"name\": \"General Manager\",\n        \"department\": \"Front Office\",\n        \"grade\": \"G4\"\n      },\n      {\n        \"id\": 2,\n        \"code\": \"FOM\",\n        \"name\": \"Front Office Manager\",\n        \"department\": \"Front Office\",\n        \"grade\": \"G4\"\n      },\n      {\n        \"id\": 3,\n        \"code\": \"FOE\",\n        \"name\": \"Front Office Executive\",\n        \"department\": \"Front Office\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 4,\n        \"code\": \"HKS\",\n        \"name\": \"Housekeeping Supervisor\",\n        \"department\": \"Housekeeping\",\n        \"grade\": \"G3\"\n      },\n      {\n        \"id\": 5,\n        \"code\": \"RA\",\n        \"name\": \"Room Attendant\",\n        \"department\": \"Housekeeping\",\n        \"grade\": \"G1\"\n      },\n      {\n        \"id\": 6,\n        \"code\": \"STW\",\n        \"name\": \"Steward\",\n        \"department\": \"Food and Beverage\",\n        \"grade\": \"G1\"\n      },\n      {\n        \"id\": 7,\n        \"code\": \"CDP\",\n        \"name\": \"Chef de Partie\",\n        \"department\": \"Kitchen\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 8,\n        \"code\": \"CMS\",\n        \"name\": \"Commis\",\n        \"department\": \"Kitchen\",\n        \"grade\": \"G1\"\n      },\n      {\n        \"id\": 9,\n        \"code\": \"TEC\",\n        \"name\": \"Technician\",\n        \"department\": \"Engineering\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 10,\n        \"code\": \"HRE\",\n        \"name\": \"HR Executive\",\n        \"department\": \"Human Resources\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 11,\n        \"code\": \"ACC\",\n        \"name\": \"Accountant\",\n        \"department\": \"Finance\",\n        \"grade\": \"G2\"\n      }\n    ],\n    \"grades\": [\n      {\n        \"code\": \"G1\",\n        \"name\": \"Staff\",\n        \"level\": 1\n      },\n      {\n        \"code\": \"G2\",\n        \"name\": \"Senior staff\",\n        \"level\": 2\n      },\n      {\n        \"code\": \"G3\",\n        \"name\": \"Supervisor\",\n        \"level\": 3\n      },\n      {\n        \"code\": \"G4\",\n        \"name\": \"Manager\",\n        \"level\": 4\n      }\n    ],\n    \"employmentTypes\": [\n      \"Permanent\",\n      \"Probation\",\n      \"Contract\",\n      \"Trainee\"\n    ],\n    \"numbering\": {\n      \"mode\": \"entity\",\n      \"keepImported\": true,\n      \"series\": [\n        {\n          \"entity\": \"dch\",\n          \"prefix\": \"DCH-\",\n          \"digits\": 4,\n          \"next\": 1\n        },\n        {\n          \"entity\": \"dcf\",\n          \"prefix\": \"DCF-\",\n          \"digits\": 4,\n          \"next\": 1\n        }\n      ]\n    },\n    \"holidays\": [\n      {\n        \"id\": 1,\n        \"date\": \"26 Jan 2027\",\n        \"name\": \"Republic Day\",\n        \"type\": \"National\"\n      },\n      {\n        \"id\": 2,\n        \"date\": \"01 May 2027\",\n        \"name\": \"May Day\",\n        \"type\": \"Paid\"\n      },\n      {\n        \"id\": 3,\n        \"date\": \"15 Aug 2027\",\n        \"name\": \"Independence Day\",\n        \"type\": \"National\"\n      },\n      {\n        \"id\": 4,\n        \"date\": \"02 Oct 2027\",\n        \"name\": \"Gandhi Jayanti\",\n        \"type\": \"National\"\n      }\n    ],\n    \"holidayCoverage\": false,\n    \"shifts\": [\n      {\n        \"id\": 1,\n        \"code\": \"GEN\",\n        \"name\": \"General\",\n        \"start\": \"09:00\",\n        \"end\": \"18:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"All\"\n      },\n      {\n        \"id\": 2,\n        \"code\": \"MOR\",\n        \"name\": \"Morning\",\n        \"start\": \"06:00\",\n        \"end\": \"14:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"All\"\n      },\n      {\n        \"id\": 3,\n        \"code\": \"EVE\",\n        \"name\": \"Evening\",\n        \"start\": \"14:00\",\n        \"end\": \"22:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"All\"\n      },\n      {\n        \"id\": 4,\n        \"code\": \"NGT\",\n        \"name\": \"Night\",\n        \"start\": \"22:00\",\n        \"end\": \"06:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"Hotels\"\n      }\n    ],\n    \"weeklyOffs\": [\n      {\n        \"id\": 1,\n        \"code\": \"ROT1\",\n        \"name\": \"One rotational day each week\",\n        \"days\": [\n          \"tuesday\"\n        ],\n        \"scope\": \"Outlets\"\n      },\n      {\n        \"id\": 2,\n        \"code\": \"SUN\",\n        \"name\": \"Every Sunday\",\n        \"days\": [\n          \"sunday\"\n        ],\n        \"scope\": \"Head office\"\n      }\n    ],\n    \"users\": [],\n    \"employeeImport\": {},\n    \"previewStatus\": \"draft\",\n    \"goLiveDate\": null\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const o = pm.response.json(); console.log(o.message); console.log('created', JSON.stringify(o.created)); (o.errors||[]).forEach(e => console.log('ERROR', e.step, e.item, e.message)); (o.left_for_client||[]).forEach(e => console.log('later', e.step, e.item, e.message));",
+                  "pm.test('nothing saved', () => pm.expect(pm.response.json().saved).to.eql(false));",
+                  "pm.test('no problems', () => pm.expect(pm.response.json().errors).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.2 Final step: submit (dry_run=false) - all or nothing",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/wizard/submit?dry_run=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "wizard",
+                "submit"
+              ],
+              "query": [
+                {
+                  "key": "dry_run",
+                  "value": "false"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"format\": \"peak-hrms.setup-preview\",\n  \"schemaVersion\": 1,\n  \"mode\": \"frontend-mock\",\n  \"backendConnected\": false,\n  \"group\": {\n    \"id\": \"demo-coast\",\n    \"name\": \"Demo Coast Group\",\n    \"code\": \"DC\",\n    \"industry\": \"Hospitality\",\n    \"country\": \"India\",\n    \"city\": \"Chennai\",\n    \"currency\": \"INR\",\n    \"timezone\": \"Asia/Kolkata\",\n    \"fiscal\": \"April\",\n    \"appName\": \"Coast People\",\n    \"accent\": \"#24785f\",\n    \"welcome\": \"Good to see you.\"\n  },\n  \"companySetup\": {\n    \"effectiveFrom\": \"2026-04-01\",\n    \"entities\": [\n      {\n        \"id\": \"dch\",\n        \"code\": \"DCH\",\n        \"name\": \"Demo Coast Hotels Pvt Ltd\",\n        \"short\": \"Coast Hotels\",\n        \"state\": \"Tamil Nadu\",\n        \"constitution\": \"PVT_LTD\",\n        \"pan\": \"\",\n        \"status\": \"Active\",\n        \"signatories\": [\n          {\n            \"name\": \"Demo Director\",\n            \"designation\": \"Director\"\n          }\n        ]\n      },\n      {\n        \"id\": \"dcf\",\n        \"code\": \"DCF\",\n        \"name\": \"Demo Coast Foods LLP\",\n        \"short\": \"Coast Foods\",\n        \"state\": \"Tamil Nadu\",\n        \"constitution\": \"LLP\",\n        \"pan\": \"\",\n        \"status\": \"Active\",\n        \"signatories\": []\n      }\n    ],\n    \"outlets\": [\n      {\n        \"id\": \"bay\",\n        \"entity\": \"dch\",\n        \"code\": \"BAY\",\n        \"name\": \"Demo Bay Hotel\",\n        \"category\": \"Hotel\",\n        \"city\": \"Chennai\",\n        \"pincode\": \"600001\",\n        \"inside\": \"—\"\n      },\n      {\n        \"id\": \"bayc\",\n        \"entity\": \"dch\",\n        \"code\": \"BAYC\",\n        \"name\": \"Demo Bay Café\",\n        \"category\": \"Café\",\n        \"city\": \"Chennai\",\n        \"pincode\": \"600001\",\n        \"inside\": \"Demo Bay Hotel\"\n      },\n      {\n        \"id\": \"pier\",\n        \"entity\": \"dch\",\n        \"code\": \"PIER\",\n        \"name\": \"Demo Pier Restaurant\",\n        \"category\": \"Restaurant\",\n        \"city\": \"Mahabalipuram\",\n        \"pincode\": \"603104\",\n        \"inside\": \"—\"\n      },\n      {\n        \"id\": \"ck\",\n        \"entity\": \"dcf\",\n        \"code\": \"CK\",\n        \"name\": \"Demo Central Kitchen\",\n        \"category\": \"Catering\",\n        \"city\": \"Chennai\",\n        \"pincode\": \"600032\",\n        \"inside\": \"—\"\n      }\n    ],\n    \"registrations\": [\n      {\n        \"id\": 1,\n        \"entity\": \"dch\",\n        \"type\": \"PF (EPFO)\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 2,\n        \"entity\": \"dch\",\n        \"type\": \"ESI\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 3,\n        \"entity\": \"dch\",\n        \"type\": \"Professional tax\",\n        \"scope\": \"Tamil Nadu\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 4,\n        \"entity\": \"dcf\",\n        \"type\": \"PF (EPFO)\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 5,\n        \"entity\": \"dcf\",\n        \"type\": \"ESI\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 6,\n        \"entity\": \"dcf\",\n        \"type\": \"Professional tax\",\n        \"scope\": \"Tamil Nadu\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      }\n    ],\n    \"banks\": [\n      {\n        \"id\": 1,\n        \"entity\": \"dch\",\n        \"bank\": \"\",\n        \"branch\": \"\",\n        \"ifsc\": \"\",\n        \"last4\": \"\",\n        \"usage\": \"Salary\",\n        \"status\": \"To fill in QA\"\n      },\n      {\n        \"id\": 2,\n        \"entity\": \"dcf\",\n        \"bank\": \"\",\n        \"branch\": \"\",\n        \"ifsc\": \"\",\n        \"last4\": \"\",\n        \"usage\": \"Salary\",\n        \"status\": \"To fill in QA\"\n      }\n    ],\n    \"departments\": [\n      {\n        \"id\": 1,\n        \"code\": \"FO\",\n        \"name\": \"Front Office\",\n        \"cost\": \"FO\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 2,\n        \"code\": \"HK\",\n        \"name\": \"Housekeeping\",\n        \"cost\": \"HK\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 3,\n        \"code\": \"FB\",\n        \"name\": \"Food and Beverage\",\n        \"cost\": \"FB\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 4,\n        \"code\": \"KIT\",\n        \"name\": \"Kitchen\",\n        \"cost\": \"KIT\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 5,\n        \"code\": \"ENG\",\n        \"name\": \"Engineering\",\n        \"cost\": \"ENG\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 6,\n        \"code\": \"HR\",\n        \"name\": \"Human Resources\",\n        \"cost\": \"HR\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 7,\n        \"code\": \"FIN\",\n        \"name\": \"Finance\",\n        \"cost\": \"FIN\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      }\n    ],\n    \"designations\": [\n      {\n        \"id\": 1,\n        \"code\": \"GM\",\n        \"name\": \"General Manager\",\n        \"department\": \"Front Office\",\n        \"grade\": \"G4\"\n      },\n      {\n        \"id\": 2,\n        \"code\": \"FOM\",\n        \"name\": \"Front Office Manager\",\n        \"department\": \"Front Office\",\n        \"grade\": \"G4\"\n      },\n      {\n        \"id\": 3,\n        \"code\": \"FOE\",\n        \"name\": \"Front Office Executive\",\n        \"department\": \"Front Office\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 4,\n        \"code\": \"HKS\",\n        \"name\": \"Housekeeping Supervisor\",\n        \"department\": \"Housekeeping\",\n        \"grade\": \"G3\"\n      },\n      {\n        \"id\": 5,\n        \"code\": \"RA\",\n        \"name\": \"Room Attendant\",\n        \"department\": \"Housekeeping\",\n        \"grade\": \"G1\"\n      },\n      {\n        \"id\": 6,\n        \"code\": \"STW\",\n        \"name\": \"Steward\",\n        \"department\": \"Food and Beverage\",\n        \"grade\": \"G1\"\n      },\n      {\n        \"id\": 7,\n        \"code\": \"CDP\",\n        \"name\": \"Chef de Partie\",\n        \"department\": \"Kitchen\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 8,\n        \"code\": \"CMS\",\n        \"name\": \"Commis\",\n        \"department\": \"Kitchen\",\n        \"grade\": \"G1\"\n      },\n      {\n        \"id\": 9,\n        \"code\": \"TEC\",\n        \"name\": \"Technician\",\n        \"department\": \"Engineering\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 10,\n        \"code\": \"HRE\",\n        \"name\": \"HR Executive\",\n        \"department\": \"Human Resources\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 11,\n        \"code\": \"ACC\",\n        \"name\": \"Accountant\",\n        \"department\": \"Finance\",\n        \"grade\": \"G2\"\n      }\n    ],\n    \"grades\": [\n      {\n        \"code\": \"G1\",\n        \"name\": \"Staff\",\n        \"level\": 1\n      },\n      {\n        \"code\": \"G2\",\n        \"name\": \"Senior staff\",\n        \"level\": 2\n      },\n      {\n        \"code\": \"G3\",\n        \"name\": \"Supervisor\",\n        \"level\": 3\n      },\n      {\n        \"code\": \"G4\",\n        \"name\": \"Manager\",\n        \"level\": 4\n      }\n    ],\n    \"employmentTypes\": [\n      \"Permanent\",\n      \"Probation\",\n      \"Contract\",\n      \"Trainee\"\n    ],\n    \"numbering\": {\n      \"mode\": \"entity\",\n      \"keepImported\": true,\n      \"series\": [\n        {\n          \"entity\": \"dch\",\n          \"prefix\": \"DCH-\",\n          \"digits\": 4,\n          \"next\": 1\n        },\n        {\n          \"entity\": \"dcf\",\n          \"prefix\": \"DCF-\",\n          \"digits\": 4,\n          \"next\": 1\n        }\n      ]\n    },\n    \"holidays\": [\n      {\n        \"id\": 1,\n        \"date\": \"26 Jan 2027\",\n        \"name\": \"Republic Day\",\n        \"type\": \"National\"\n      },\n      {\n        \"id\": 2,\n        \"date\": \"01 May 2027\",\n        \"name\": \"May Day\",\n        \"type\": \"Paid\"\n      },\n      {\n        \"id\": 3,\n        \"date\": \"15 Aug 2027\",\n        \"name\": \"Independence Day\",\n        \"type\": \"National\"\n      },\n      {\n        \"id\": 4,\n        \"date\": \"02 Oct 2027\",\n        \"name\": \"Gandhi Jayanti\",\n        \"type\": \"National\"\n      }\n    ],\n    \"holidayCoverage\": false,\n    \"shifts\": [\n      {\n        \"id\": 1,\n        \"code\": \"GEN\",\n        \"name\": \"General\",\n        \"start\": \"09:00\",\n        \"end\": \"18:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"All\"\n      },\n      {\n        \"id\": 2,\n        \"code\": \"MOR\",\n        \"name\": \"Morning\",\n        \"start\": \"06:00\",\n        \"end\": \"14:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"All\"\n      },\n      {\n        \"id\": 3,\n        \"code\": \"EVE\",\n        \"name\": \"Evening\",\n        \"start\": \"14:00\",\n        \"end\": \"22:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"All\"\n      },\n      {\n        \"id\": 4,\n        \"code\": \"NGT\",\n        \"name\": \"Night\",\n        \"start\": \"22:00\",\n        \"end\": \"06:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"Hotels\"\n      }\n    ],\n    \"weeklyOffs\": [\n      {\n        \"id\": 1,\n        \"code\": \"ROT1\",\n        \"name\": \"One rotational day each week\",\n        \"days\": [\n          \"tuesday\"\n        ],\n        \"scope\": \"Outlets\"\n      },\n      {\n        \"id\": 2,\n        \"code\": \"SUN\",\n        \"name\": \"Every Sunday\",\n        \"days\": [\n          \"sunday\"\n        ],\n        \"scope\": \"Head office\"\n      }\n    ],\n    \"users\": [],\n    \"employeeImport\": {},\n    \"previewStatus\": \"draft\",\n    \"goLiveDate\": null\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const o = pm.response.json(); console.log(o.message); console.log('created', JSON.stringify(o.created)); (o.errors||[]).forEach(e => console.log('ERROR', e.step, e.item, e.message)); (o.left_for_client||[]).forEach(e => console.log('later', e.step, e.item, e.message));",
+                  "pm.test('saved', () => pm.expect(pm.response.json().saved).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.3 Submit again -> refused, nothing duplicated (422)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/wizard/submit?dry_run=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "wizard",
+                "submit"
+              ],
+              "query": [
+                {
+                  "key": "dry_run",
+                  "value": "false"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"format\": \"peak-hrms.setup-preview\",\n  \"schemaVersion\": 1,\n  \"mode\": \"frontend-mock\",\n  \"backendConnected\": false,\n  \"group\": {\n    \"id\": \"demo-coast\",\n    \"name\": \"Demo Coast Group\",\n    \"code\": \"DC\",\n    \"industry\": \"Hospitality\",\n    \"country\": \"India\",\n    \"city\": \"Chennai\",\n    \"currency\": \"INR\",\n    \"timezone\": \"Asia/Kolkata\",\n    \"fiscal\": \"April\",\n    \"appName\": \"Coast People\",\n    \"accent\": \"#24785f\",\n    \"welcome\": \"Good to see you.\"\n  },\n  \"companySetup\": {\n    \"effectiveFrom\": \"2026-04-01\",\n    \"entities\": [\n      {\n        \"id\": \"dch\",\n        \"code\": \"DCH\",\n        \"name\": \"Demo Coast Hotels Pvt Ltd\",\n        \"short\": \"Coast Hotels\",\n        \"state\": \"Tamil Nadu\",\n        \"constitution\": \"PVT_LTD\",\n        \"pan\": \"\",\n        \"status\": \"Active\",\n        \"signatories\": [\n          {\n            \"name\": \"Demo Director\",\n            \"designation\": \"Director\"\n          }\n        ]\n      },\n      {\n        \"id\": \"dcf\",\n        \"code\": \"DCF\",\n        \"name\": \"Demo Coast Foods LLP\",\n        \"short\": \"Coast Foods\",\n        \"state\": \"Tamil Nadu\",\n        \"constitution\": \"LLP\",\n        \"pan\": \"\",\n        \"status\": \"Active\",\n        \"signatories\": []\n      }\n    ],\n    \"outlets\": [\n      {\n        \"id\": \"bay\",\n        \"entity\": \"dch\",\n        \"code\": \"BAY\",\n        \"name\": \"Demo Bay Hotel\",\n        \"category\": \"Hotel\",\n        \"city\": \"Chennai\",\n        \"pincode\": \"600001\",\n        \"inside\": \"—\"\n      },\n      {\n        \"id\": \"bayc\",\n        \"entity\": \"dch\",\n        \"code\": \"BAYC\",\n        \"name\": \"Demo Bay Café\",\n        \"category\": \"Café\",\n        \"city\": \"Chennai\",\n        \"pincode\": \"600001\",\n        \"inside\": \"Demo Bay Hotel\"\n      },\n      {\n        \"id\": \"pier\",\n        \"entity\": \"dch\",\n        \"code\": \"PIER\",\n        \"name\": \"Demo Pier Restaurant\",\n        \"category\": \"Restaurant\",\n        \"city\": \"Mahabalipuram\",\n        \"pincode\": \"603104\",\n        \"inside\": \"—\"\n      },\n      {\n        \"id\": \"ck\",\n        \"entity\": \"dcf\",\n        \"code\": \"CK\",\n        \"name\": \"Demo Central Kitchen\",\n        \"category\": \"Catering\",\n        \"city\": \"Chennai\",\n        \"pincode\": \"600032\",\n        \"inside\": \"—\"\n      }\n    ],\n    \"registrations\": [\n      {\n        \"id\": 1,\n        \"entity\": \"dch\",\n        \"type\": \"PF (EPFO)\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 2,\n        \"entity\": \"dch\",\n        \"type\": \"ESI\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 3,\n        \"entity\": \"dch\",\n        \"type\": \"Professional tax\",\n        \"scope\": \"Tamil Nadu\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 4,\n        \"entity\": \"dcf\",\n        \"type\": \"PF (EPFO)\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 5,\n        \"entity\": \"dcf\",\n        \"type\": \"ESI\",\n        \"scope\": \"Whole company\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      },\n      {\n        \"id\": 6,\n        \"entity\": \"dcf\",\n        \"type\": \"Professional tax\",\n        \"scope\": \"Tamil Nadu\",\n        \"number\": \"\",\n        \"status\": \"To fill in QA\",\n        \"expires\": \"—\"\n      }\n    ],\n    \"banks\": [\n      {\n        \"id\": 1,\n        \"entity\": \"dch\",\n        \"bank\": \"\",\n        \"branch\": \"\",\n        \"ifsc\": \"\",\n        \"last4\": \"\",\n        \"usage\": \"Salary\",\n        \"status\": \"To fill in QA\"\n      },\n      {\n        \"id\": 2,\n        \"entity\": \"dcf\",\n        \"bank\": \"\",\n        \"branch\": \"\",\n        \"ifsc\": \"\",\n        \"last4\": \"\",\n        \"usage\": \"Salary\",\n        \"status\": \"To fill in QA\"\n      }\n    ],\n    \"departments\": [\n      {\n        \"id\": 1,\n        \"code\": \"FO\",\n        \"name\": \"Front Office\",\n        \"cost\": \"FO\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 2,\n        \"code\": \"HK\",\n        \"name\": \"Housekeeping\",\n        \"cost\": \"HK\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 3,\n        \"code\": \"FB\",\n        \"name\": \"Food and Beverage\",\n        \"cost\": \"FB\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 4,\n        \"code\": \"KIT\",\n        \"name\": \"Kitchen\",\n        \"cost\": \"KIT\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 5,\n        \"code\": \"ENG\",\n        \"name\": \"Engineering\",\n        \"cost\": \"ENG\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 6,\n        \"code\": \"HR\",\n        \"name\": \"Human Resources\",\n        \"cost\": \"HR\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      },\n      {\n        \"id\": 7,\n        \"code\": \"FIN\",\n        \"name\": \"Finance\",\n        \"cost\": \"FIN\",\n        \"entities\": [\n          \"DCH\",\n          \"DCF\"\n        ],\n        \"active\": true\n      }\n    ],\n    \"designations\": [\n      {\n        \"id\": 1,\n        \"code\": \"GM\",\n        \"name\": \"General Manager\",\n        \"department\": \"Front Office\",\n        \"grade\": \"G4\"\n      },\n      {\n        \"id\": 2,\n        \"code\": \"FOM\",\n        \"name\": \"Front Office Manager\",\n        \"department\": \"Front Office\",\n        \"grade\": \"G4\"\n      },\n      {\n        \"id\": 3,\n        \"code\": \"FOE\",\n        \"name\": \"Front Office Executive\",\n        \"department\": \"Front Office\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 4,\n        \"code\": \"HKS\",\n        \"name\": \"Housekeeping Supervisor\",\n        \"department\": \"Housekeeping\",\n        \"grade\": \"G3\"\n      },\n      {\n        \"id\": 5,\n        \"code\": \"RA\",\n        \"name\": \"Room Attendant\",\n        \"department\": \"Housekeeping\",\n        \"grade\": \"G1\"\n      },\n      {\n        \"id\": 6,\n        \"code\": \"STW\",\n        \"name\": \"Steward\",\n        \"department\": \"Food and Beverage\",\n        \"grade\": \"G1\"\n      },\n      {\n        \"id\": 7,\n        \"code\": \"CDP\",\n        \"name\": \"Chef de Partie\",\n        \"department\": \"Kitchen\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 8,\n        \"code\": \"CMS\",\n        \"name\": \"Commis\",\n        \"department\": \"Kitchen\",\n        \"grade\": \"G1\"\n      },\n      {\n        \"id\": 9,\n        \"code\": \"TEC\",\n        \"name\": \"Technician\",\n        \"department\": \"Engineering\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 10,\n        \"code\": \"HRE\",\n        \"name\": \"HR Executive\",\n        \"department\": \"Human Resources\",\n        \"grade\": \"G2\"\n      },\n      {\n        \"id\": 11,\n        \"code\": \"ACC\",\n        \"name\": \"Accountant\",\n        \"department\": \"Finance\",\n        \"grade\": \"G2\"\n      }\n    ],\n    \"grades\": [\n      {\n        \"code\": \"G1\",\n        \"name\": \"Staff\",\n        \"level\": 1\n      },\n      {\n        \"code\": \"G2\",\n        \"name\": \"Senior staff\",\n        \"level\": 2\n      },\n      {\n        \"code\": \"G3\",\n        \"name\": \"Supervisor\",\n        \"level\": 3\n      },\n      {\n        \"code\": \"G4\",\n        \"name\": \"Manager\",\n        \"level\": 4\n      }\n    ],\n    \"employmentTypes\": [\n      \"Permanent\",\n      \"Probation\",\n      \"Contract\",\n      \"Trainee\"\n    ],\n    \"numbering\": {\n      \"mode\": \"entity\",\n      \"keepImported\": true,\n      \"series\": [\n        {\n          \"entity\": \"dch\",\n          \"prefix\": \"DCH-\",\n          \"digits\": 4,\n          \"next\": 1\n        },\n        {\n          \"entity\": \"dcf\",\n          \"prefix\": \"DCF-\",\n          \"digits\": 4,\n          \"next\": 1\n        }\n      ]\n    },\n    \"holidays\": [\n      {\n        \"id\": 1,\n        \"date\": \"26 Jan 2027\",\n        \"name\": \"Republic Day\",\n        \"type\": \"National\"\n      },\n      {\n        \"id\": 2,\n        \"date\": \"01 May 2027\",\n        \"name\": \"May Day\",\n        \"type\": \"Paid\"\n      },\n      {\n        \"id\": 3,\n        \"date\": \"15 Aug 2027\",\n        \"name\": \"Independence Day\",\n        \"type\": \"National\"\n      },\n      {\n        \"id\": 4,\n        \"date\": \"02 Oct 2027\",\n        \"name\": \"Gandhi Jayanti\",\n        \"type\": \"National\"\n      }\n    ],\n    \"holidayCoverage\": false,\n    \"shifts\": [\n      {\n        \"id\": 1,\n        \"code\": \"GEN\",\n        \"name\": \"General\",\n        \"start\": \"09:00\",\n        \"end\": \"18:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"All\"\n      },\n      {\n        \"id\": 2,\n        \"code\": \"MOR\",\n        \"name\": \"Morning\",\n        \"start\": \"06:00\",\n        \"end\": \"14:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"All\"\n      },\n      {\n        \"id\": 3,\n        \"code\": \"EVE\",\n        \"name\": \"Evening\",\n        \"start\": \"14:00\",\n        \"end\": \"22:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"All\"\n      },\n      {\n        \"id\": 4,\n        \"code\": \"NGT\",\n        \"name\": \"Night\",\n        \"start\": \"22:00\",\n        \"end\": \"06:00\",\n        \"break\": \"30 min\",\n        \"scope\": \"Hotels\"\n      }\n    ],\n    \"weeklyOffs\": [\n      {\n        \"id\": 1,\n        \"code\": \"ROT1\",\n        \"name\": \"One rotational day each week\",\n        \"days\": [\n          \"tuesday\"\n        ],\n        \"scope\": \"Outlets\"\n      },\n      {\n        \"id\": 2,\n        \"code\": \"SUN\",\n        \"name\": \"Every Sunday\",\n        \"days\": [\n          \"sunday\"\n        ],\n        \"scope\": \"Head office\"\n      }\n    ],\n    \"users\": [],\n    \"employeeImport\": {},\n    \"previewStatus\": \"draft\",\n    \"goLiveDate\": null\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [422]', () => pm.expect([422]).to.include(pm.response.code));",
+                  "pm.test('not saved', () => pm.expect(pm.response.json().saved).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Check the result",
+      "item": [
+        {
+          "name": "4.1 Review: tree, blockers (PAN, salary account: entered by the client)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "review"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.2 Companies (with the group on top)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/legal-entities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "legal-entities"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.3 One company: DCH",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/legal-entities?code=DCH",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "legal-entities"
+              ],
+              "query": [
+                {
+                  "key": "code",
+                  "value": "DCH"
+                }
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.4 Outlets (an outlet inside another shares its site)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/outlets?size=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "outlets"
+              ],
+              "query": [
+                {
+                  "key": "size",
+                  "value": "100"
+                }
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.5 One outlet: BAY",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/outlets?code=BAY",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "outlets"
+              ],
+              "query": [
+                {
+                  "key": "code",
+                  "value": "BAY"
+                }
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.6 Departments",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/departments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "departments"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.7 Shifts",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/shifts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "shifts"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.8 Audit: who saved what, when",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/audit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "audit"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
