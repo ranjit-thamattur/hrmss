@@ -1,0 +1,19 @@
+# Second client on the same laptop, as its OWN deployment: own database (hrms_sun), own sign-in pool, own ports.
+# Used for the client-onboarding demo (docs/demo/CLIENT-ONBOARDING-DEMO.md). Synthetic data only.
+#
+#   API_PORT=8001 DB_PORT=5433 COGNITO_PORT=9230 ADMINER_PORT=8082 \
+#     docker compose -p peak-hrms-sunrise -f docker-compose.yml -f docker-compose.new-client.yml up -d
+#   docker compose -p peak-hrms-sunrise down -v        # remove it after the demo
+services:
+  db:
+    environment:
+      POSTGRES_DB: hrms_sun
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hrms -d hrms_sun"]
+  api:
+    environment:
+      CLIENT_CONFIG: /app/clients/sunrise_hospitality/client.yaml
+      DATABASE_URL: postgresql+psycopg://hrms:hrms@db:5432/hrms_sun
+      SEED_DEMO: "false"            # a new client starts empty: first-run creates its first admin
+    volumes:
+      - ./services/demo_clients/sunrise_hospitality:/app/clients/sunrise_hospitality:ro

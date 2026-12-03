@@ -146,7 +146,8 @@ def checklist(ctx: Ctx, on: date) -> tuple[list[dict[str, Any]], list[dict[str, 
         locs = {o.location_rid for o in outlets if o.legal_entity_rid == e.rid}
         if whole:
             continue
-        if not any(e.rid in (u.scope_entity_rids or []) or locs & set(u.scope_location_rids or []) for u in hr_users if "hr" in (u.roles or [])):
+        if not any(e.rid in access.entity_descendants(ctx, set(u.scope_entity_rids or [])) or locs & set(u.scope_location_rids or [])
+                   for u in hr_users if "hr" in (u.roles or [])):
             issue("NO_HR_ADMIN", WARNING, 8, f"{e.code} has no HR admin", "Invite an HR admin for this entity or the whole group (step 8).",
                   "legal-entities", e.rid)
     item("users", 8, "Users and roles", "At least one HR admin per entity", n)
