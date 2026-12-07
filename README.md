@@ -18,9 +18,13 @@ Open **http://127.0.0.1:5174/**. Docker, a tenant backend and port 8001/8002/800
 
 Read the detailed [service README](services/peak/admin-frontend/README.md) for what Niraj implemented, phase status, exact files, startup/demo instructions, validation and dependencies. [Integration contracts](services/peak/admin-frontend/docs/INTEGRATION_CONTRACTS.md) describe the proposed metrics adapter and outstanding Cognito/S3/readiness work.
 
+The implementation is published on [features/p_admin_portal in the original repository](https://github.com/ranjit-thamattur/hrmss/tree/features/p_admin_portal), implementation commit **`7d46325cfbca98aacb87508fb7c380d72c0d0723`**. Repository write access was verified before pushing. This is a feature-branch push only, not a PR or merge.
+
 ## Existing work was preserved first
 
 The previous tenant UI, six-step wizard, first-admin preview and handoff docs are preserved on **`feature/PEAKHRMS-171-frontend-wizard-ui`** in commit **`a268d413f9d75f13c52298955d4673309cfc693c`**. All 21 existing frontend tests and its production build passed before the switch.
+
+That preservation commit was also pushed and verified on the existing branch in the private `niraj-peakpa/hrmss-frontend-handoff` repository. The old work is retained locally and remotely.
 
 Because QA was an initial README-only baseline, those application folders are not introduced into this new branch. They remain in the preserved feature branch; their absence in the QA-based working tree is not a backend deletion commit. The separate backend checkout at `D:\Apps\HRMS-backend-demo` and the Docker deployments were not modified by this portal implementation.
 
