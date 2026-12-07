@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hotel Vivek HRMS data model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500&family=Inter:wght@400;500&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a precise engineering reference: calm, exact, every rule explained.
+   IDEA: a printed schema handbook: an overview plate first, then numbered plates per domain with their field tables.
+   PICTURE: the overview ER plate of the org spine, conglomerate to employee, filling the first screen.
+   COLOUR and TYPE: ice ground, ink text, one hot pink for keys and warnings; Space Grotesk headings, Inter body, mono for SQL.
+   LAYOUT: ice header band with title and overview plate, sticky section links, then white plates per domain with diagram and dictionary. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b2a37);--ice:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e4f3f8);--mut:light-dark(#3d5a66,#9fbcc7);--line:light-dark(#b9d6e0,#24485a);--pink:#ff2e7e;--card:light-dark(#f4fafc,#0f3343)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.1;text-wrap:balance;margin:0 0 .5em}
+h1{font-size:clamp(30px,4.4vw,48px)}h2{font-size:28px;margin-top:.2em}h3{font-size:18px}
+p{max-width:70ch}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--ice);padding-bottom:28px}
+.lede{font-size:17px;color:var(--mut);max-width:72ch}
+.kpis{display:flex;flex-wrap:wrap;gap:10px 28px;margin:18px 0 22px}
+.kpis div{font-size:14px;color:var(--mut)}.kpis b{display:block;font:500 28px "Space Grotesk",sans-serif;color:var(--ink)}
+.plate{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px}
+.scroll{overflow-x:auto}
+.dia{min-height:200px;display:flex;justify-content:center}
+.dia svg{max-width:none;height:auto}
+nav.toc{display:flex;gap:6px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap}
+nav.toc a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:10px 12px;border-radius:8px}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--ice);outline:none}
+@media(min-width:900px){nav.toc{position:sticky;top:0;z-index:5}}
+section{border-bottom:1px solid var(--line)}
+.why{background:var(--card);border-radius:12px;padding:14px 18px;margin:14px 0;font-size:15px}
+.why b{color:var(--ink)}
+ul{padding-left:1.2em}li{margin:.25em 0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--mut);font-size:13px}
+td code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+.k{display:inline-block;font:500 11px/1.6 Inter;padding:0 6px;border-radius:4px;margin-right:3px;background:var(--ice);color:var(--ink)}
+.k.pk{background:var(--pink);color:#fff}
+details{border:1px solid var(--line);border-radius:12px;margin:10px 0;background:var(--bg)}
+summary{cursor:pointer;padding:12px 16px;font-weight:500;list-style:none;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary span{font-weight:400;color:var(--mut);font-size:14px}
+details[open] summary{border-bottom:1px solid var(--line)}
+details .inner{padding:4px 12px 12px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+input[type=search]{font:16px Inter;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:min(100%,360px);min-height:44px}
+button{font:500 14px Inter;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;font:13px/1.5 "JetBrains Mono",monospace;max-height:520px;overflow:auto}
+.flag{border-left:3px solid var(--pink);border-radius:0;padding:4px 0 4px 14px;margin:10px 0}
+.note{font-size:13px;color:var(--mut)}
+.err{color:var(--pink);font-size:14px}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Hotel Vivek Group HRMS: organisation and master data model</h1>
+<p class="lede">A developer reference for the setup layer of the HRMS. Users register the group first, then each legal entity, then the outlets. Statutory registrations, licences, departments and people all hang off that chain. Every diagram, field table and SQL script below is generated from one schema definition, so they always match.</p>
+<div class="kpis" id="kpis"></div>
+<div class="plate"><div class="scroll"><div class="dia" id="dia-overview">Loading overview diagram…</div></div></div>
+<p class="note">Overview: the main hierarchy and the tables that depend on it. Lookup tables, addresses and documents appear in their own domain diagrams.</p>
+</div></header>
+<nav class="toc scroll" aria-label="Sections">
+<a href="#conventions">Conventions</a><a href="#geo">Geography and shared</a><a href="#org">Organisation</a><a href="#stat">Statutory</a><a href="#lic">Licences and documents</a><a href="#ppl">Departments and people</a><a href="#pol">Policies and calendars</a><a href="#rules">Validation rules</a><a href="#seed">Seed data</a><a href="#sql">SQL</a><a href="#open">Open items</a>
+</nav>
+
+<section class="band" id="conventions"><div class="wrap">
+<h2>Design decisions every table follows</h2>
+<ul>
+<li><b>Keys.</b> Every table has a surrogate <code>id bigint</code> primary key. Each business object also has a short unique <code>code</code> (e.g. <code>SLH</code>, <code>HVL-HOP</code>). <span class="note">Why: the name "Hotel Vivek" is used for the group, a legal entity and an outlet, so names cannot identify records.</span></li>
+<li><b>Effective dating.</b> Org and registration tables carry <code>status</code>, <code>effective_from</code> and <code>effective_to</code> (null means current). Never update a code in place: close the old row and insert a new one. <span class="note">Why: payslips, Form 16 and PF returns for past months must show the details that applied in that month.</span></li>
+<li><b>Audit columns</b> are on every table and left out of the diagrams to save space: <code>created_at</code>, <code>created_by</code>, <code>updated_at</code>, <code>updated_by</code>. They are included in the SQL below.</li>
+<li><b>No hard deletes</b> on master data. Set the record inactive instead, because employees and payroll history reference it.</li>
+<li><b>Which level owns what.</b> Identity, tax and PF/ESIC registrations belong to the legal entity. Shops and Establishments, FSSAI, bar or excise and trade licences belong to the outlet. State-wise registrations (GSTIN, Professional Tax, Labour Welfare Fund) are child rows, one per state.</li>
+<li><b>Employer of record vs workplace.</b> An employee is employed by one legal entity, but can be assigned to outlet departments in either entity. <span class="note">Why: CPU and catering staff may serve both companies.</span></li>
+</ul>
+</div></section>
+
+<div id="domains"></div>
+
+<section class="band" id="rules"><div class="wrap">
+<h2>Validation rules the application must enforce</h2>
+<p>Simple format rules are enforced in the database as CHECK constraints. Rules that involve more than one table are enforced in the application layer or with triggers.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Rule</th><th>Table.field</th><th>Enforced by</th></tr></thead><tbody id="rules-body"></tbody></table></div>
+</div></section>
+
+<section class="band" id="seed"><div class="wrap">
+<h2>Seed data: confirmed structure</h2>
+<p>These are the rows to load at go-live, from the structure confirmed on 27 Nov 2026. The codes are proposals; change them before loading if the client prefers others.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Outlet code</th><th>Outlet</th><th>Outlet type</th><th>Legal entity</th></tr></thead><tbody id="seed-body"></tbody></table></div>
+<p class="note">Conglomerate <code>HVG</code> Hotel Vivek Group. Legal entities: <code>SLH</code> Suresh Lakshan Hotels Pvt Ltd (name taken from the brand material) and <code>HVL</code> Hotel Vivek (registered name to be confirmed).</p>
+</div></section>
+
+<section class="band" id="sql"><div class="wrap">
+<h2>PostgreSQL scripts</h2>
+<p>The script creates the tables first and adds the foreign keys at the end, because some references are circular: <code>legal_entity</code> points to its HR head in <code>employee</code>, and <code>employee</code> points back to <code>legal_entity</code>. The lookup seed inserts are included.</p>
+<div class="tools"><button id="copy-ddl">Copy SQL</button><button class="ghost" id="copy-mmd">Copy Mermaid source</button><span class="note" id="copy-msg" role="status"></span></div>
+<pre id="ddl"></pre>
+</div></section>
+
+<section class="band" id="open"><div class="wrap">
+<h2>Open items before the schema is final</h2>
+<div class="flag"><b>Hotel Vivek legal entity:</b> registered name, PAN, TAN and CIN are not known yet. <code>legal_entity.legal_name</code> and <code>pan</code> are required fields, so this entity cannot be loaded until these are confirmed.</div>
+<div class="flag"><b>PF and ESIC codes:</b> is there one code per company, or separate sub-codes per location? The model supports both through <code>entity_statutory_code.parent_code_id</code> and <code>outlet_statutory_map</code>. The answer decides how the monthly PF return (ECR) file is split.</div>
+<div class="flag"><b>Ramachandra Coonoor (SLH) and Bedford Ramachandra (HVL):</b> are these two separate restaurants? If they share staff, use <code>employee_outlet_assignment</code> for that, not duplicate employee records.</div>
+<div class="flag"><b>CPU buyers:</b> does the CPU sell to the group's own outlets, to outside businesses, or both? <code>outlet_type.revenue_model</code> is seeded as B2B for now. If both, the sales module will need to keep internal and external sales separate.</div>
+<div class="flag"><b>Departments per outlet type:</b> <code>outlet_type_department</code> is empty until the department list is confirmed. Once it is filled, each new outlet automatically gets the default departments for its type.</div>
+<div class="flag"><b>Leave policies</b> are a placeholder table here (code and name only). Leave types, accrual and carry-forward rules belong to the leave module.</div>
+</div></section>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>
+{
+const c=(n,t,f='',r='',note='',x={})=>({n,t,f,r,note,...x});
+const EFF=[c('status','varchar(10)','','','ACTIVE or INACTIVE',{def:"'ACTIVE'",chk:"status IN ('ACTIVE','INACTIVE')"}),c('effective_from','date','','','Start of validity'),c('effective_to','date','N','','Null means current')];
+const DOM={geo:['Geography and shared masters','Places, addresses, banks and payroll cycles, used by every other domain. Addresses are stored once and linked by id, so every outlet and entity uses the same format.'],
+org:['Organisation hierarchy','The setup chain: conglomerate, then legal entity, then outlet. Outlet types decide the default departments and the revenue model.'],
+stat:['Statutory and compliance','Registrations held by the legal entity. GSTIN, PT and LWF are per state, so they are child rows. PF and ESIC codes can have sub-codes that are mapped to outlets.'],
+lic:['Licences and documents','Licences belong to each outlet and have expiry dates that drive renewal alerts. A single document table stores every uploaded file.'],
+ppl:['Departments, designations and people','Departments and designations are defined once for the whole group. Outlets switch on the departments they use. Employee is a minimal table here, holding only what the org structure needs.'],
+pol:['Policies and calendars','Holiday calendars are set per entity and state. Each outlet can override the entity\'s default leave policy and holiday calendar.']};
+const T=[
+{n:'country',d:'geo',lk:1,cols:[c('iso_code','char(2)','UK'),c('name','varchar(100)')]},
+{n:'state',d:'geo',lk:1,u:[['country_id','code']],cols:[c('country_id','bigint','','country'),c('code','varchar(5)','','','e.g. TN, MH'),c('name','varchar(100)'),c('gst_state_code','char(2)','UK','','e.g. 33 for Tamil Nadu; used to check GSTIN')]},
+{n:'city',d:'geo',lk:1,u:[['state_id','name']],cols:[c('state_id','bigint','','state'),c('name','varchar(100)')]},
+{n:'address',d:'geo',lk:1,cols:[c('line1','varchar(200)'),c('line2','varchar(200)','N'),c('locality','varchar(100)','N'),c('city_id','bigint','','city'),c('pincode','char(6)','','','',{re:'^[1-9][0-9]{5}$'}),c('latitude','numeric(9,6)','N','','For geo-fenced attendance'),c('longitude','numeric(9,6)','N')]},
+{n:'bank',d:'geo',lk:1,cols:[c('name','varchar(100)','UK'),c('short_name','varchar(20)','N')]},
+{n:'payroll_cycle',d:'geo',lk:1,cols:[c('code','varchar(20)','UK'),c('name','varchar(100)'),c('period_start_day','smallint','','','1 means calendar month',{chk:'period_start_day BETWEEN 1 AND 28'}),c('attendance_cutoff_day','smallint','','','',{chk:'attendance_cutoff_day BETWEEN 1 AND 31'}),c('pay_day','smallint','','','',{chk:'pay_day BETWEEN 1 AND 31'})]},
+{n:'conglomerate',d:'org',eff:1,cols:[c('code','varchar(10)','UK','','HVG'),c('name','varchar(150)'),c('display_name','varchar(150)','N'),c('corporate_address_id','bigint','N','address'),c('logo_document_id','bigint','N','document')]},
+{n:'entity_type',d:'org',lk:1,cols:[c('code','varchar(20)','UK','','PVT_LTD, LLP, PARTNERSHIP…'),c('name','varchar(100)'),c('requires_cin','boolean','','','If true, legal_entity.cin is mandatory',{def:'true'})]},
+{n:'legal_entity',d:'org',eff:1,u:[['conglomerate_id','legal_name']],cols:[c('conglomerate_id','bigint','','conglomerate'),c('code','varchar(10)','UK','','SLH, HVL'),c('legal_name','varchar(200)','','','Exactly as on the MCA record; printed on payslips and Form 16'),c('entity_type_id','bigint','','entity_type'),c('cin','char(21)','UK N','','',{re:'^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$'}),c('incorporation_date','date','N'),c('pan','char(10)','UK','','',{re:'^[A-Z]{5}[0-9]{4}[A-Z]$'}),c('tan','char(10)','UK N','','Required for TDS / Form 24Q',{re:'^[A-Z]{4}[0-9]{5}[A-Z]$'}),c('registered_address_id','bigint','','address'),c('corporate_address_id','bigint','N','address'),c('logo_document_id','bigint','N','document'),c('letterhead_document_id','bigint','N','document'),c('fy_start_month','smallint','','','4 = April',{def:'4',chk:'fy_start_month BETWEEN 1 AND 12'}),c('payroll_cycle_id','bigint','','payroll_cycle'),c('salary_bank_id','bigint','N','bank','Bank name only; no account numbers here'),c('default_probation_days','smallint','N'),c('default_notice_days','smallint','N'),c('default_leave_policy_id','bigint','N','leave_policy'),c('hr_head_employee_id','bigint','N','employee','Escalation point'),c('payroll_owner_employee_id','bigint','N','employee')]},
+{n:'outlet_type',d:'org',lk:1,cols:[c('code','varchar(20)','UK','','HOTEL, RESTAURANT, BAR_RESTAURANT, CAFE, CATERING, BANQUET, CPU'),c('name','varchar(100)'),c('revenue_model','varchar(10)','','','B2C, B2B or MIXED',{chk:"revenue_model IN ('B2C','B2B','MIXED')"}),c('is_revenue_generating','boolean','','','',{def:'true'})]},
+{n:'outlet',d:'org',eff:1,u:[['legal_entity_id','name']],cols:[c('legal_entity_id','bigint','','legal_entity'),c('outlet_type_id','bigint','','outlet_type'),c('code','varchar(12)','UK','','e.g. HVL-HOP'),c('name','varchar(150)'),c('brand_name','varchar(150)','N'),c('address_id','bigint','','address'),c('geo_fence_radius_m','smallint','N','','Attendance radius in metres'),c('opening_date','date','N'),c('outlet_manager_employee_id','bigint','N','employee'),c('leave_policy_id','bigint','N','leave_policy','Override; null means use the entity default'),c('holiday_calendar_id','bigint','N','holiday_calendar','Override')]},
+{n:'entity_state_registration',d:'stat',u:[['legal_entity_id','state_id','effective_from']],cols:[c('legal_entity_id','bigint','','legal_entity'),c('state_id','bigint','','state'),c('gstin','char(15)','UK N','','Digits 1–2 = state GST code, characters 3–12 = entity PAN',{re:'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'}),c('pt_registration_no','varchar(30)','N','','Professional Tax, employer registration'),c('pt_enrollment_no','varchar(30)','N'),c('lwf_registration_no','varchar(30)','N','','Labour Welfare Fund'),c('effective_from','date'),c('effective_to','date','N')]},
+{n:'statutory_scheme',d:'stat',lk:1,cols:[c('code','varchar(10)','UK','','EPF, ESIC'),c('name','varchar(100)'),c('code_format_regex','varchar(100)','N','','Checked by the app before saving')]},
+{n:'entity_statutory_code',d:'stat',u:[['statutory_scheme_id','code_no']],cols:[c('legal_entity_id','bigint','','legal_entity'),c('statutory_scheme_id','bigint','','statutory_scheme'),c('code_no','varchar(25)','','','PF establishment code or ESIC employer code'),c('parent_code_id','bigint','N','entity_statutory_code','Set for sub-codes'),c('state_id','bigint','N','state'),c('coverage_date','date','N'),c('effective_from','date'),c('effective_to','date','N')]},
+{n:'outlet_statutory_map',d:'stat',u:[['outlet_id','entity_statutory_code_id','effective_from']],cols:[c('outlet_id','bigint','','outlet'),c('entity_statutory_code_id','bigint','','entity_statutory_code'),c('effective_from','date'),c('effective_to','date','N')]},
+{n:'labour_act',d:'stat',lk:1,cols:[c('code','varchar(20)','UK','','GRATUITY, BONUS, CLRA, MATERNITY, POSH'),c('name','varchar(150)'),c('scope','varchar(10)','','','CENTRAL or STATE',{chk:"scope IN ('CENTRAL','STATE')"})]},
+{n:'entity_act_applicability',d:'stat',u:[['legal_entity_id','labour_act_id']],cols:[c('legal_entity_id','bigint','','legal_entity'),c('labour_act_id','bigint','','labour_act'),c('is_applicable','boolean'),c('applicable_from','date','N'),c('registration_no','varchar(50)','N','','e.g. CLRA principal employer registration'),c('remarks','text','N')]},
+{n:'signatory_purpose',d:'stat',lk:1,cols:[c('code','varchar(30)','UK','','OFFER_LETTER, RELIEVING_LETTER, FORM_16…'),c('name','varchar(100)')]},
+{n:'entity_signatory',d:'stat',cols:[c('legal_entity_id','bigint','','legal_entity'),c('employee_id','bigint','','employee'),c('signatory_purpose_id','bigint','','signatory_purpose'),c('signature_document_id','bigint','N','document'),c('effective_from','date'),c('effective_to','date','N')]},
+{n:'license_type',d:'lic',lk:1,cols:[c('code','varchar(20)','UK','','SHOPS_EST, FSSAI, BAR_EXCISE, TRADE, FIRE_NOC'),c('name','varchar(100)'),c('issuing_authority','varchar(150)','N'),c('default_validity_months','smallint','N'),c('renewal_alert_days','smallint','','','Days before expiry to send the alert',{def:'60'})]},
+{n:'outlet_license',d:'lic',u:[['license_type_id','license_no']],k:['expiry_date IS NULL OR expiry_date >= issue_date'],cols:[c('outlet_id','bigint','','outlet'),c('license_type_id','bigint','','license_type'),c('license_no','varchar(50)'),c('issue_date','date'),c('expiry_date','date','N','','Null for licences that never expire'),c('document_id','bigint','N','document'),c('status','varchar(12)','','','',{def:"'ACTIVE'",chk:"status IN ('ACTIVE','RENEWAL_DUE','EXPIRED','SURRENDERED')"})]},
+{n:'document_type',d:'lic',lk:1,cols:[c('code','varchar(30)','UK','','COI, PF_CERT, ESIC_CERT, PT_CERT, LOGO, SIGNATURE…'),c('name','varchar(100)'),c('has_expiry','boolean','','','',{def:'false'})]},
+{n:'document',d:'lic',lk:1,cols:[c('document_type_id','bigint','','document_type'),c('owner_table','varchar(40)','','','Which record the file belongs to (polymorphic)'),c('owner_id','bigint'),c('file_name','varchar(255)'),c('storage_key','varchar(500)','','','Object-storage path; never a public URL'),c('mime_type','varchar(100)'),c('issue_date','date','N'),c('expiry_date','date','N')]},
+{n:'department',d:'ppl',u:[['conglomerate_id','code']],cols:[c('conglomerate_id','bigint','','conglomerate'),c('code','varchar(20)','','','FRONT_OFFICE, KITCHEN, BAR, PRODUCTION…'),c('name','varchar(100)')]},
+{n:'outlet_type_department',d:'ppl',u:[['outlet_type_id','department_id']],cols:[c('outlet_type_id','bigint','','outlet_type'),c('department_id','bigint','','department'),c('is_mandatory','boolean','','','Default departments created with a new outlet',{def:'false'})]},
+{n:'outlet_department',d:'ppl',eff:1,u:[['outlet_id','department_id','effective_from']],cols:[c('outlet_id','bigint','','outlet'),c('department_id','bigint','','department'),c('head_employee_id','bigint','N','employee')]},
+{n:'designation',d:'ppl',u:[['conglomerate_id','code']],cols:[c('conglomerate_id','bigint','','conglomerate'),c('department_id','bigint','N','department','Null for roles used across departments'),c('code','varchar(20)'),c('name','varchar(100)'),c('grade_level','smallint','N')]},
+{n:'employee',d:'ppl',cols:[c('employee_code','varchar(20)','UK'),c('full_name','varchar(150)'),c('employer_legal_entity_id','bigint','','legal_entity','Employer of record: decides PF, PT and payslip entity'),c('primary_outlet_department_id','bigint','','outlet_department','Must be in the employer entity'),c('designation_id','bigint','','designation'),c('date_of_joining','date'),c('date_of_exit','date','N'),c('status','varchar(10)','','','',{def:"'ACTIVE'",chk:"status IN ('ACTIVE','NOTICE','EXITED')"})]},
+{n:'employee_outlet_assignment',d:'ppl',k:['end_date IS NULL OR end_date >= start_date'],cols:[c('employee_id','bigint','','employee'),c('outlet_department_id','bigint','','outlet_department','May be in either legal entity'),c('assignment_type','varchar(12)','','','PRIMARY, DEPUTATION or SHARED',{chk:"assignment_type IN ('PRIMARY','DEPUTATION','SHARED')"}),c('allocation_pct','numeric(5,2)','','','For splitting cost between outlets',{def:'100',chk:'allocation_pct > 0 AND allocation_pct <= 100'}),c('start_date','date'),c('end_date','date','N')]},
+{n:'holiday_calendar',d:'pol',u:[['legal_entity_id','state_id','year','name']],cols:[c('legal_entity_id','bigint','','legal_entity'),c('state_id','bigint','N','state'),c('year','smallint'),c('name','varchar(100)')]},
+{n:'holiday',d:'pol',u:[['holiday_calendar_id','holiday_date']],cols:[c('holiday_calendar_id','bigint','','holiday_calendar'),c('holiday_date','date'),c('name','varchar(100)'),c('holiday_type','varchar(12)','','','',{chk:"holiday_type IN ('NATIONAL','FESTIVAL','RESTRICTED')"})]},
+{n:'leave_policy',d:'pol',eff:1,u:[['legal_entity_id','code']],cols:[c('legal_entity_id','bigint','','legal_entity'),c('code','varchar(20)'),c('name','varchar(100)','','','Placeholder; rules belong to the leave module')]}
+];
+T.forEach(t=>{t.all=[c('id','bigint','PK','','Surrogate key'),...t.cols,...(t.eff?EFF:[])]});
+const byName=Object.fromEntries(T.map(t=>[t.n,t]));
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const U=s=>s.toUpperCase();
+const fks=T.flatMap(t=>t.all.filter(x=>x.r).map(x=>({from:t.n,col:x.n,to:x.r,nul:x.f.includes('N')})));
+document.getElementById('kpis').innerHTML=[[T.length,'tables'],[fks.length,'foreign keys'],[Object.keys(DOM).length,'domains'],[11,'outlets in seed data']].map(([v,l])=>`<div><b>${v}</b>${l}</div>`).join('');
+const keyOf=x=>[x.f.includes('PK')?'PK':'',x.r?'FK':'',x.f.includes('UK')?'UK':''].filter(Boolean).join(', ');
+const ent=t=>`  ${U(t.n)} {\n${t.all.map(x=>`    ${x.t.replace(/\(.*\)/,'')} ${x.n}${keyOf(x)?' '+keyOf(x):''}`).join('\n')}\n  }`;
+const rel=f=>`  ${U(f.to)} ${f.nul?'|o':'||'}--o{ ${U(f.from)} : "${f.col}"`;
+const HIDE=new Set(['address','document']);
+const mmd={};
+for(const d in DOM){const own=T.filter(t=>t.d===d);const rs=fks.filter(f=>byName[f.from].d===d&&(byName[f.to].d===d||!HIDE.has(f.to)));mmd[d]='erDiagram\n'+own.map(ent).join('\n')+'\n'+rs.map(rel).join('\n');}
+const ovT=new Set(T.filter(t=>!t.lk||t.n==='outlet_type').map(t=>t.n));const seen=new Set();
+mmd.overview='erDiagram\n'+fks.filter(f=>ovT.has(f.from)&&ovT.has(f.to)).filter(f=>{const k=f.to+'>'+f.from;if(seen.has(k))return false;seen.add(k);return true}).map(f=>`  ${U(f.to)} ||--o{ ${U(f.from)} : "${f.col}"`).join('\n');
+const keyTags=x=>keyOf(x).split(', ').filter(Boolean).map(k=>`<span class="k ${k==='PK'?'pk':''}">${k}</span>`).join('');
+const dict=t=>`<details data-s="${esc((t.n+' '+t.all.map(x=>x.n).join(' ')).toLowerCase())}"><summary><code>${esc(t.n)}</code><span>${t.all.length} columns${t.lk?' · lookup':''}${t.u?' · unique ('+t.u.map(u=>u.join(', ')).join('), (')+')':''}</span></summary><div class="inner scroll"><table class="stack"><thead><tr><th>Column</th><th>Type</th><th>Key</th><th>Required</th><th>References</th><th>Notes</th></tr></thead><tbody>${t.all.map(x=>`<tr><td><code>${esc(x.n)}</code></td><td class="mono">${esc(x.t)}</td><td>${keyTags(x)}</td><td>${x.f.includes('N')?'no':'yes'}</td><td>${x.r?'<code>'+esc(x.r)+'.id</code>':''}</td><td>${esc(x.note)}${x.re?` <span class="mono">${esc(x.re)}</span>`:''}${x.def?` · default ${esc(x.def)}`:''}</td></tr>`).join('')}</tbody></table></div></details>`;
+document.getElementById('domains').innerHTML=Object.entries(DOM).map(([d,[h,w]])=>`<section class="band" id="${d}"><div class="wrap"><h2>${esc(h)}</h2><div class="why">${esc(w)}</div><div class="plate"><div class="scroll"><div class="dia" id="dia-${d}">Loading diagram…</div></div></div><div class="tools"><input type="search" placeholder="Filter tables or columns" aria-label="Filter ${esc(h)} tables" data-d="${d}"></div><div id="dict-${d}">${T.filter(t=>t.d===d).map(dict).join('')}</div></div></section>`).join('');
+document.querySelectorAll('input[type=search]').forEach(i=>i.addEventListener('input',()=>{const q=i.value.trim().toLowerCase();document.querySelectorAll(`#dict-${i.dataset.d} details`).forEach(el=>{const hit=!q||el.dataset.s.includes(q);el.style.display=hit?'':'none';if(q&&hit)el.open=true})}));
+const RULES=[['PAN format: 5 letters, 4 digits, 1 letter','legal_entity.pan','DB check'],['TAN format: 4 letters, 5 digits, 1 letter','legal_entity.tan','DB check'],['CIN: 21 characters, required if entity_type.requires_cin','legal_entity.cin','DB check (format), app (required)'],['GSTIN characters 1–2 equal state.gst_state_code; characters 3–12 equal the entity PAN','entity_state_registration.gstin','DB check (format), trigger (match)'],['PF establishment code: 15 characters (office letters, establishment number, extension)','entity_statutory_code.code_no','App, using statutory_scheme.code_format_regex'],['ESIC employer code: 17 digits','entity_statutory_code.code_no','App, using statutory_scheme.code_format_regex'],['A sub-code must belong to the same legal entity and scheme as its parent','entity_statutory_code.parent_code_id','Trigger'],['A mapped statutory code must belong to the outlet\'s own legal entity','outlet_statutory_map','Trigger'],['Employee\'s primary outlet must be in the employer legal entity','employee.primary_outlet_department_id','Trigger'],['Assignments in the other entity: allowed, flagged as cross-entity in reports','employee_outlet_assignment','App (derived flag)'],['An employee\'s total allocation on any date cannot exceed 100%','employee_outlet_assignment.allocation_pct','Trigger'],['No overlapping effective periods for the same business key','all effective-dated tables','Exclusion constraint or app'],['Licence renewal alert when expiry_date minus today is within renewal_alert_days','outlet_license','Scheduled job'],['Pincode: 6 digits, not starting with 0','address.pincode','DB check'],['Signatory must be an active employee during the effective period','entity_signatory','App']];
+document.getElementById('rules-body').innerHTML=RULES.map(r=>`<tr>${r.map((v,i)=>`<td>${i===1?'<code>'+esc(v)+'</code>':esc(v)}</td>`).join('')}</tr>`).join('');
+const SEED=[['SLH-HSL','Hotel Sri Lakshmi','HOTEL','SLH'],['SLH-RMC','Ramachandra Coonoor','RESTAURANT','SLH'],['SLH-YAL','Yaal Catering','CATERING','SLH'],['SLH-RLM','The Realm Coonoor','RESTAURANT','SLH'],['SLH-SLC','Sri Lakshmi Café','CAFE','SLH'],['HVL-HVK','Hotel Vivek','HOTEL','HVL'],['HVL-HOP','Hopscotch','BAR_RESTAURANT','HVL'],['HVL-DSW','Desiway','RESTAURANT','HVL'],['HVL-BRM','Bedford Ramachandra','RESTAURANT','HVL'],['HVL-CPU','CPU (central production unit)','CPU','HVL'],['HVL-BNQ','Banquet','BANQUET','HVL']];
+document.getElementById('seed-body').innerHTML=SEED.map(r=>`<tr>${r.map((v,i)=>`<td>${i===1?esc(v):'<code>'+esc(v)+'</code>'}</td>`).join('')}</tr>`).join('');
+const col=x=>{if(x.f.includes('PK'))return `  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY`;let s=`  ${x.n} ${x.t}`;if(!x.f.includes('N'))s+=' NOT NULL';if(x.f.includes('UK'))s+=' UNIQUE';if(x.def)s+=` DEFAULT ${x.def}`;if(x.re)s+=` CHECK (${x.n} ~ '${x.re}')`;if(x.chk)s+=` CHECK (${x.chk})`;return s};
+const AUD=['  created_at timestamptz NOT NULL DEFAULT now()','  created_by bigint','  updated_at timestamptz','  updated_by bigint'];
+let sql='-- Hotel Vivek Group HRMS: organisation and master data (PostgreSQL)\n-- Generated from the same schema definition as the diagrams on this page.\n\n';
+sql+=T.map(t=>`CREATE TABLE ${t.n} (\n${[...t.all.map(col),...AUD,...(t.u||[]).map(u=>`  UNIQUE (${u.join(', ')})`),...(t.k||[]).map(k=>`  CHECK (${k})`)].join(',\n')}\n);`).join('\n\n');
+sql+='\n\n-- Foreign keys (added last because some references are circular)\n'+fks.map(f=>`ALTER TABLE ${f.from} ADD CONSTRAINT fk_${f.from}_${f.col} FOREIGN KEY (${f.col}) REFERENCES ${f.to}(id);`).join('\n');
+const ins=(t,cols,rows)=>`INSERT INTO ${t} (${cols.join(', ')}) VALUES\n${rows.map(r=>'  ('+r.map(v=>typeof v==='string'?`'${v.replace(/'/g,"''")}'`:v).join(', ')+')').join(',\n')};`;
+sql+='\n\n-- Lookup seed data\n'+[ins('entity_type',['code','name','requires_cin'],[['PVT_LTD','Private limited company',true],['PUBLIC_LTD','Public limited company',true],['LLP','Limited liability partnership',false],['PARTNERSHIP','Partnership firm',false],['PROPRIETORSHIP','Sole proprietorship',false]]),
+ins('outlet_type',['code','name','revenue_model','is_revenue_generating'],[['HOTEL','Hotel','B2C',true],['RESTAURANT','Restaurant','B2C',true],['BAR_RESTAURANT','Bar and restaurant','B2C',true],['CAFE','Café','B2C',true],['CATERING','Catering','B2C',true],['BANQUET','Banquet','B2C',true],['CPU','Central production unit','B2B',true]]),
+ins('statutory_scheme',['code','name','code_format_regex'],[['EPF','Employees\' Provident Fund','^[A-Z]{5}[0-9]{10}$'],['ESIC','Employees\' State Insurance','^[0-9]{17}$']]),
+ins('labour_act',['code','name','scope'],[['GRATUITY','Payment of Gratuity Act, 1972','CENTRAL'],['BONUS','Payment of Bonus Act, 1965','CENTRAL'],['CLRA','Contract Labour (Regulation and Abolition) Act, 1970','CENTRAL'],['MATERNITY','Maternity Benefit Act, 1961','CENTRAL'],['POSH','Sexual Harassment of Women at Workplace Act, 2013','CENTRAL']]),
+ins('license_type',['code','name','renewal_alert_days'],[['SHOPS_EST','Shops and Establishments registration',60],['FSSAI','FSSAI food licence',60],['BAR_EXCISE','Bar / excise licence',90],['TRADE','Trade licence',60],['FIRE_NOC','Fire NOC',60]]),
+ins('signatory_purpose',['code','name'],[['OFFER_LETTER','Offer letter'],['APPOINTMENT_LETTER','Appointment letter'],['RELIEVING_LETTER','Relieving letter'],['EXPERIENCE_LETTER','Experience letter'],['FORM_16','Form 16']])].join('\n\n')+'\n';
+document.getElementById('ddl').textContent=sql;
+const allMmd=Object.entries(mmd).map(([k,v])=>`%% ${k}\n${v}`).join('\n\n');
+const copy=(txt,label)=>{const m=document.getElementById('copy-msg');try{navigator.clipboard.writeText(txt).then(()=>m.textContent=label+' copied',()=>m.textContent='Copy was blocked; select the text and copy it manually')}catch(e){m.textContent='Copy was blocked; select the text and copy it manually'}};
+document.getElementById('copy-ddl').addEventListener('click',()=>copy(sql,'SQL'));
+document.getElementById('copy-mmd').addEventListener('click',()=>copy(allMmd,'Mermaid source'));
+const root=document.documentElement.dataset.theme;const dark=root?root==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+const fail=(id,src)=>{const el=document.getElementById(id);el.innerHTML=`<div><p class="err">The diagram could not be drawn. Here is its Mermaid source:</p><pre>${esc(src)}</pre></div>`};
+(async()=>{
+  if(!window.mermaid){for(const k in mmd)fail('dia-'+k,mmd[k]);return}
+  mermaid.initialize({startOnLoad:false,theme:'base',securityLevel:'strict',er:{useMaxWidth:false,diagramPadding:16},fontFamily:'Inter, sans-serif',
+    themeVariables:{darkMode:dark,fontFamily:'Inter, sans-serif',fontSize:'13px',primaryColor:dark?'#0f3343':'#ffffff',primaryBorderColor:dark?'#9fbcc7':'#06222e',primaryTextColor:dark?'#e4f3f8':'#06222e',lineColor:dark?'#9fbcc7':'#3d5a66',textColor:dark?'#e4f3f8':'#06222e',attributeBackgroundColorOdd:dark?'#0b2a37':'#f4fafc',attributeBackgroundColorEven:dark?'#0f3343':'#ffffff'}});
+  let i=0;
+  for(const k of ['overview',...Object.keys(DOM)]){try{const {svg}=await mermaid.render('m'+(i++),mmd[k]);document.getElementById('dia-'+k).innerHTML=svg}catch(e){fail('dia-'+k,mmd[k])}}
+})();
+}
+</script>
+</body>
+</html>

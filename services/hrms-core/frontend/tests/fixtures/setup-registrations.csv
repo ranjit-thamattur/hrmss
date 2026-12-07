@@ -1,0 +1,5 @@
+type,scope,number,status
+PF (EPFO),Whole company,DEMO-PF,Active
+ESI,Whole company,DEMO-ESI,Active
+GST,Tamil Nadu,DEMO-GST,Active
+Professional tax,Tamil Nadu,DEMO-PT,Active

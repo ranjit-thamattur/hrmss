@@ -1,0 +1,733 @@
+%% Logical application references, not SQL foreign keys. Catalogue links target stable rid.
+%% Pinned backend: 5b947926723c150c0285fe4d0c61c1dad48804ba
+erDiagram
+  CLIENTS {
+    Integer id PK
+    String code
+    String name
+    String country
+    String default_currency
+    Integer fy_start_month
+    String aws_account_id
+    String aws_region
+    String domain
+    String database_name
+    JSON settings
+    DateTime created_at
+    DateTime updated_at
+  }
+  APP_USERS {
+    Integer id PK
+    Integer client_id
+    String email
+    String display_name
+    String phone
+    Integer person_rid
+    JSON roles
+    JSON scope_entity_rids
+    JSON scope_location_rids
+    JSON scope_department_rids
+    Boolean is_active
+    String identity_sub
+    String password_hash
+    Boolean must_change_password
+    DateTime last_login_at
+    String created_by
+    DateTime created_at
+  }
+  APP_SETTINGS {
+    String key PK
+    Text value
+  }
+  AUDIT_LOG {
+    Integer id PK
+    Integer client_id
+    DateTime at
+    String actor
+    String action
+    String resource
+    Integer rid
+    JSON before
+    JSON after
+    String reason
+    String approved_by
+  }
+  PENDING_CHANGES {
+    Integer id PK
+    Integer client_id
+    String resource
+    Integer rid
+    String action
+    JSON payload
+    Date effective_from
+    String reason
+    String requested_by
+    DateTime requested_at
+    String status
+    Integer step
+    JSON approvals
+    String decided_by
+    DateTime decided_at
+    String note
+  }
+  NUMBER_COUNTERS {
+    Integer id PK
+    Integer client_id
+    Integer series_rid
+    Integer next_number
+  }
+  NUMBER_ALLOCATIONS {
+    Integer id PK
+    Integer client_id
+    String object
+    String value
+    Integer series_rid
+    DateTime allocated_at
+    String allocated_by
+  }
+  SETUP_REVIEW_RUNS {
+    Integer id PK
+    Integer client_id
+    Integer run_no
+    String started_by
+    DateTime started_at
+    String overall_status
+    Integer blockers
+    Integer warnings
+    JSON checklist
+    JSON structure
+  }
+  SETUP_ISSUES {
+    Integer id PK
+    Integer client_id
+    Integer run_id
+    String issue_code
+    String severity
+    Integer step
+    String object_type
+    Integer object_rid
+    Text message
+    Text remediation
+  }
+  SETUP_GO_LIVES {
+    Integer id PK
+    Integer client_id
+    Integer run_id
+    Date go_live_date
+    String status
+    String approved_by
+    DateTime approved_at
+    Text note
+    String cancelled_by
+    DateTime cancelled_at
+    Text cancel_reason
+  }
+  MASTER_ITEMS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String master_type
+    String code
+    String label
+    JSON attributes
+    Integer sort_order
+    String source
+    Boolean is_customised
+    String pack_version
+  }
+  STATES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String country
+    String code
+    String name
+    String gst_code
+  }
+  LEGAL_ENTITIES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String registered_name
+    String short_name
+    Text pan
+    String tan
+    String gstin
+    String cin
+    Integer state_rid
+    Text registered_address
+    Text correspondence_address
+    String constitution
+    Date incorporation_date
+    Integer parent_legal_entity_rid
+    String entity_level
+    Boolean is_employer
+  }
+  ENTITY_SIGNATORIES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    Integer legal_entity_rid
+    String name
+    String designation
+    String purpose
+    Integer person_rid
+  }
+  LOCATIONS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    Integer state_rid
+    Text address
+    String city
+    String pincode
+    String time_zone
+  }
+  ENTITY_LOCATIONS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    Integer legal_entity_rid
+    Integer location_rid
+  }
+  EMPLOYEE_BANK_ACCOUNTS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    Integer person_rid
+    String account_holder_name
+    String bank_name
+    String ifsc
+    Text account_number
+    String account_type
+  }
+  OUTLETS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    Integer legal_entity_rid
+    String category
+    Integer parent_outlet_rid
+    Integer location_rid
+    Integer state_rid
+    String city
+    Text address
+    String pincode
+    Integer attendance_radius_m
+  }
+  DEPARTMENTS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    Integer parent_rid
+    Integer head_person_rid
+  }
+  DEPARTMENT_ENTITIES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    Integer department_rid
+    Integer legal_entity_rid
+  }
+  DESIGNATIONS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String title
+    String job_family
+  }
+  COST_CENTRES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    Integer legal_entity_rid
+  }
+  PERSONS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String first_name
+    String middle_name
+    String last_name
+    String preferred_name
+    Date date_of_birth
+    String gender
+    String email
+    String phone
+    Text address
+    String language
+    Text pan
+    Text aadhaar
+    Text uan
+    Text esic_number
+    Text identity_documents
+    String emergency_contact
+    String pan_hash
+  }
+  STATUTORY_REGISTRATIONS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    Integer legal_entity_rid
+    String type
+    String other_name
+    String number
+    Integer state_rid
+    String status
+  }
+  HOLIDAY_CALENDARS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    Integer year
+    JSON holidays
+    JSON location_rids
+  }
+  BIOMETRIC_DEVICES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String make
+    String model
+    Integer location_rid
+    String connection
+    String endpoint
+    DateTime last_sync_at
+  }
+  PAYROLL_CALENDARS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    Integer legal_entity_rid
+    String period
+    Date attendance_cutoff
+    Date pay_date
+    Boolean locked
+  }
+  GRADES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    Integer level
+    Numeric pay_min
+    Numeric pay_max
+  }
+  EMPLOYMENT_TYPES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    JSON statutory_types
+    JSON leave_type_rids
+  }
+  SHIFTS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    Integer location_rid
+    String start_time
+    String end_time
+    Boolean crosses_midnight
+    Integer break_minutes
+    Integer grace_minutes
+    Integer half_day_minutes
+  }
+  WEEKLY_OFF_PATTERNS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    JSON days_off
+    JSON rotation
+    Integer location_rid
+    Integer shift_rid
+  }
+  BANK_ACCOUNTS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    Integer legal_entity_rid
+    String bank_name
+    String branch
+    String ifsc
+    Text account_number
+    String purpose
+  }
+  POLICIES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    JSON applies_to
+    JSON settings
+  }
+  NUMBER_SERIES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String object
+    Integer legal_entity_rid
+    String prefix
+    Integer padding
+    Integer start_number
+  }
+  LEAVE_TYPES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    Boolean paid
+    Numeric accrual_days_per_year
+    String accrual_frequency
+    Numeric carry_forward_max
+    Boolean encashable
+    JSON eligibility
+    Integer policy_rid
+  }
+  APPROVAL_WORKFLOWS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String code
+    String name
+    String request_type
+    JSON steps
+    JSON limits
+  }
+  ROLE_PERMISSIONS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String role
+    String resource
+    JSON actions
+    String scope
+    JSON masked_fields
+  }
+  EMPLOYMENT_ASSIGNMENTS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    Integer person_rid
+    Integer legal_entity_rid
+    Integer location_rid
+    Integer department_rid
+    Integer designation_rid
+    Integer grade_rid
+    Integer employment_type_rid
+    Integer cost_centre_rid
+    Integer shift_rid
+    Integer weekly_off_rid
+    Numeric pay_share
+    Boolean is_primary
+    String employee_number
+  }
+  REPORTING_LINES {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    Integer assignment_rid
+    Integer reports_to_person_rid
+    String type
+  }
+  DOCUMENTS {
+    Integer id PK
+    Integer rid
+    Integer client_id
+    Date valid_from
+    Date valid_to
+    Boolean is_active
+    String created_by
+    DateTime created_at
+    String change_reason
+    String doc_type
+    String owner_type
+    Integer owner_rid
+    String file_name
+    String content_type
+    Integer size_bytes
+    String storage_key
+  }
+  CLIENTS ||..o{ APP_USERS : "client_id -> id"
+  CLIENTS ||..o{ AUDIT_LOG : "client_id -> id"
+  CLIENTS ||..o{ PENDING_CHANGES : "client_id -> id"
+  CLIENTS ||..o{ NUMBER_COUNTERS : "client_id -> id"
+  CLIENTS ||..o{ NUMBER_ALLOCATIONS : "client_id -> id"
+  CLIENTS ||..o{ SETUP_REVIEW_RUNS : "client_id -> id"
+  CLIENTS ||..o{ SETUP_ISSUES : "client_id -> id"
+  CLIENTS ||..o{ SETUP_GO_LIVES : "client_id -> id"
+  CLIENTS ||..o{ MASTER_ITEMS : "client_id -> id"
+  CLIENTS ||..o{ STATES : "client_id -> id"
+  CLIENTS ||..o{ LEGAL_ENTITIES : "client_id -> id"
+  STATES |o..o{ LEGAL_ENTITIES : "state_rid -> rid"
+  LEGAL_ENTITIES |o..o{ LEGAL_ENTITIES : "parent_legal_entity_rid -> rid"
+  CLIENTS ||..o{ ENTITY_SIGNATORIES : "client_id -> id"
+  LEGAL_ENTITIES ||..o{ ENTITY_SIGNATORIES : "legal_entity_rid -> rid"
+  PERSONS |o..o{ ENTITY_SIGNATORIES : "person_rid -> rid"
+  CLIENTS ||..o{ LOCATIONS : "client_id -> id"
+  STATES ||..o{ LOCATIONS : "state_rid -> rid"
+  CLIENTS ||..o{ ENTITY_LOCATIONS : "client_id -> id"
+  LEGAL_ENTITIES ||..o{ ENTITY_LOCATIONS : "legal_entity_rid -> rid"
+  LOCATIONS ||..o{ ENTITY_LOCATIONS : "location_rid -> rid"
+  CLIENTS ||..o{ EMPLOYEE_BANK_ACCOUNTS : "client_id -> id"
+  PERSONS ||..o{ EMPLOYEE_BANK_ACCOUNTS : "person_rid -> rid"
+  CLIENTS ||..o{ OUTLETS : "client_id -> id"
+  LEGAL_ENTITIES ||..o{ OUTLETS : "legal_entity_rid -> rid"
+  OUTLETS |o..o{ OUTLETS : "parent_outlet_rid -> rid"
+  LOCATIONS |o..o{ OUTLETS : "location_rid -> rid"
+  STATES |o..o{ OUTLETS : "state_rid -> rid"
+  CLIENTS ||..o{ DEPARTMENTS : "client_id -> id"
+  DEPARTMENTS |o..o{ DEPARTMENTS : "parent_rid -> rid"
+  PERSONS |o..o{ DEPARTMENTS : "head_person_rid -> rid"
+  CLIENTS ||..o{ DEPARTMENT_ENTITIES : "client_id -> id"
+  DEPARTMENTS ||..o{ DEPARTMENT_ENTITIES : "department_rid -> rid"
+  LEGAL_ENTITIES ||..o{ DEPARTMENT_ENTITIES : "legal_entity_rid -> rid"
+  CLIENTS ||..o{ DESIGNATIONS : "client_id -> id"
+  CLIENTS ||..o{ COST_CENTRES : "client_id -> id"
+  LEGAL_ENTITIES ||..o{ COST_CENTRES : "legal_entity_rid -> rid"
+  CLIENTS ||..o{ PERSONS : "client_id -> id"
+  CLIENTS ||..o{ STATUTORY_REGISTRATIONS : "client_id -> id"
+  LEGAL_ENTITIES ||..o{ STATUTORY_REGISTRATIONS : "legal_entity_rid -> rid"
+  STATES |o..o{ STATUTORY_REGISTRATIONS : "state_rid -> rid"
+  CLIENTS ||..o{ HOLIDAY_CALENDARS : "client_id -> id"
+  LOCATIONS }o..o{ HOLIDAY_CALENDARS : "location_rids (JSON list) -> rid"
+  CLIENTS ||..o{ BIOMETRIC_DEVICES : "client_id -> id"
+  LOCATIONS ||..o{ BIOMETRIC_DEVICES : "location_rid -> rid"
+  CLIENTS ||..o{ PAYROLL_CALENDARS : "client_id -> id"
+  LEGAL_ENTITIES ||..o{ PAYROLL_CALENDARS : "legal_entity_rid -> rid"
+  CLIENTS ||..o{ GRADES : "client_id -> id"
+  CLIENTS ||..o{ EMPLOYMENT_TYPES : "client_id -> id"
+  LEAVE_TYPES }o..o{ EMPLOYMENT_TYPES : "leave_type_rids (JSON list) -> rid"
+  CLIENTS ||..o{ SHIFTS : "client_id -> id"
+  LOCATIONS |o..o{ SHIFTS : "location_rid -> rid"
+  CLIENTS ||..o{ WEEKLY_OFF_PATTERNS : "client_id -> id"
+  LOCATIONS |o..o{ WEEKLY_OFF_PATTERNS : "location_rid -> rid"
+  SHIFTS |o..o{ WEEKLY_OFF_PATTERNS : "shift_rid -> rid"
+  CLIENTS ||..o{ BANK_ACCOUNTS : "client_id -> id"
+  LEGAL_ENTITIES ||..o{ BANK_ACCOUNTS : "legal_entity_rid -> rid"
+  CLIENTS ||..o{ POLICIES : "client_id -> id"
+  CLIENTS ||..o{ NUMBER_SERIES : "client_id -> id"
+  LEGAL_ENTITIES |o..o{ NUMBER_SERIES : "legal_entity_rid -> rid"
+  CLIENTS ||..o{ LEAVE_TYPES : "client_id -> id"
+  POLICIES |o..o{ LEAVE_TYPES : "policy_rid -> rid"
+  CLIENTS ||..o{ APPROVAL_WORKFLOWS : "client_id -> id"
+  CLIENTS ||..o{ ROLE_PERMISSIONS : "client_id -> id"
+  CLIENTS ||..o{ EMPLOYMENT_ASSIGNMENTS : "client_id -> id"
+  PERSONS ||..o{ EMPLOYMENT_ASSIGNMENTS : "person_rid -> rid"
+  LEGAL_ENTITIES ||..o{ EMPLOYMENT_ASSIGNMENTS : "legal_entity_rid -> rid"
+  LOCATIONS ||..o{ EMPLOYMENT_ASSIGNMENTS : "location_rid -> rid"
+  DEPARTMENTS ||..o{ EMPLOYMENT_ASSIGNMENTS : "department_rid -> rid"
+  DESIGNATIONS ||..o{ EMPLOYMENT_ASSIGNMENTS : "designation_rid -> rid"
+  GRADES |o..o{ EMPLOYMENT_ASSIGNMENTS : "grade_rid -> rid"
+  EMPLOYMENT_TYPES |o..o{ EMPLOYMENT_ASSIGNMENTS : "employment_type_rid -> rid"
+  COST_CENTRES |o..o{ EMPLOYMENT_ASSIGNMENTS : "cost_centre_rid -> rid"
+  SHIFTS |o..o{ EMPLOYMENT_ASSIGNMENTS : "shift_rid -> rid"
+  WEEKLY_OFF_PATTERNS |o..o{ EMPLOYMENT_ASSIGNMENTS : "weekly_off_rid -> rid"
+  CLIENTS ||..o{ REPORTING_LINES : "client_id -> id"
+  EMPLOYMENT_ASSIGNMENTS ||..o{ REPORTING_LINES : "assignment_rid -> rid"
+  PERSONS ||..o{ REPORTING_LINES : "reports_to_person_rid -> rid"
+  CLIENTS ||..o{ DOCUMENTS : "client_id -> id"
+  PERSONS |o..o{ APP_USERS : "person_rid -> rid"
+  LEGAL_ENTITIES }o..o{ APP_USERS : "scope_entity_rids (JSON list) -> rid"
+  LOCATIONS }o..o{ APP_USERS : "scope_location_rids (JSON list) -> rid"
+  DEPARTMENTS }o..o{ APP_USERS : "scope_department_rids (JSON list) -> rid"
+  NUMBER_SERIES ||..o{ NUMBER_COUNTERS : "series_rid -> rid"
+  NUMBER_SERIES ||..o{ NUMBER_ALLOCATIONS : "series_rid -> rid"
+  SETUP_REVIEW_RUNS ||..o{ SETUP_ISSUES : "run_id -> id"
+  SETUP_REVIEW_RUNS ||..o{ SETUP_GO_LIVES : "run_id -> id"
