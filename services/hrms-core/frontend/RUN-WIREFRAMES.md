@@ -1,5 +1,7 @@
 # Run the Peak HRMS wireframes
 
+> **Current entry flow — 2026-12-07:** The old 5173 platform console is removed on `codex/admin-tenant-demo-handoff`. Begin at the independent admin portal on 5174 and choose Open workspace for a Ready demo tenant. [Current bridge guide](../../peak/admin-frontend/docs/DEMO_WORKSPACE_HANDOFF.md) supersedes older client-list/group-launch/invitation navigation below. Earlier ZIPs and feature branches are unchanged; backend integration and S3 Publish remain pending.
+
 Prepared: **2026-12-04** (Asia/Kolkata)
 
 This ZIP is a standalone copy of `services/hrms-core/frontend`, based on feature branch `feature/PEAKHRMS-171-frontend-wizard-ui` at `71582a6`, plus the dated packaging documentation. It contains React/Vite source, the dependency lockfile, tests and frontend reference documents.

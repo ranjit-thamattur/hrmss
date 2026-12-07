@@ -1,13 +1,23 @@
-# hrmss
+# Peak HRMS frontend demo
 
-## Tenant frontend: phases 6–7 (2026-12-07)
+Updated **2026-12-07** (Asia/Kolkata). Integration feature branch: **codex/admin-tenant-demo-handoff**.
 
-Branch: `codex/company-setup-hierarchy-employees`, based on `origin/qa` (`f1b8fce`). The preserved tenant frontend from `feature/PEAKHRMS-171-frontend-wizard-ui` (`a268d41`) is restored here, with the company hierarchy and employee onboarding changes described below. QA contained only this root README at the time of branching; this branch intentionally brings across **frontend files only**.
+| App | Folder | URL |
+| --- | --- | --- |
+| Peak admin — group configuration, invitations and platform metrics previews | services/peak/admin-frontend | http://127.0.0.1:5174/ |
+| Tenant HRMS — branded role login, ten-step company setup and HR modules | services/hrms-core/frontend | http://127.0.0.1:5173/ |
 
-- [Frontend README and dated change log](services/hrms-core/frontend/README.md)
-- [Phase 6–7 implementation, integration dependencies and demo guide](services/hrms-core/frontend/PHASE6_7_HANDOFF.md)
-- Run from `services/hrms-core/frontend`: `npm ci`, then `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort`.
+Run npm ci and npm run dev in each service folder, in separate terminals. For the tenant service, use npm run dev -- --host 127.0.0.1 --port 5173 --strictPort to keep the bridge on its documented port. Node 22.12+ is required by the existing locked tooling.
 
-**Backend code, APIs, schema and Docker configuration are untouched. No merge to main or QA and no PR is part of this change.**
+Begin at **5174 → Tenant workspaces → Open workspace** on a Ready demo tenant. The selected group's configuration is handed to a new 5173 tab, which shows its branded role picker and own company setup/module data. Direct 5173 opens Hotel Vivek's sample tenant login. The duplicate 5173 admin console is removed. Back to Peak admin returns to 5174.
 
-The separate Peak admin portal (phases 1–4) remains on `features/p_admin_portal`, under `services/peak/admin-frontend`. It is intentionally not copied into this tenant UI branch. Phase 5 (S3 Publish) is deferred pending Renjith's pre-signed upload contract and provisioning integration.
+- [Demo startup, protocol, persistence, error recovery and dependencies](services/peak/admin-frontend/docs/DEMO_WORKSPACE_HANDOFF.md)
+- [Admin README and dated change log](services/peak/admin-frontend/README.md)
+- [Tenant README and dated change log](services/hrms-core/frontend/README.md)
+- [Phases 6–7 hierarchy and employee handoff](services/hrms-core/frontend/PHASE6_7_HANDOFF.md)
+
+The integration branch starts from tenant commit 8a93a2b and restores only the preserved admin service from features/p_admin_portal (6fad7e6). Both packages stay independent; the prior features/p_admin_portal and codex/company-setup-hierarchy-employees branches are unchanged. No merge to main or QA, and no PR.
+
+**Frontend only. Backend code, APIs, schema, databases and Docker are untouched. The demo handoff is not authentication, real deployment, first-run activation or a backend connection. Phase 5 S3 Publish remains deferred pending Renjith's pre-signed upload/provisioning contract.**
+
+Each port has separate browser storage. Only a projected configuration is transferred by checked postMessage; no credentials or employee records are transmitted. New-group setup/module data remains temporary React state, with only its branding/configuration cached per tab for reload. Hotel Vivek retains its sample setup storage. Old 5173 console groups are not automatically migrated.

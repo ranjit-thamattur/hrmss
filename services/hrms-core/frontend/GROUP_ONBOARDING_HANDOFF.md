@@ -1,5 +1,7 @@
 # Group onboarding: developer integration and demo guide
 
+> **Current entry flow — 2026-12-07:** The old 5173 platform console is removed on `codex/admin-tenant-demo-handoff`. Begin at the independent admin portal on 5174 and choose Open workspace for a Ready demo tenant. [Current bridge guide](../../peak/admin-frontend/docs/DEMO_WORKSPACE_HANDOFF.md) supersedes older client-list/group-launch/invitation navigation below. Earlier ZIPs and feature branches are unchanged; backend integration and S3 Publish remain pending.
+
 > **2026-12-07 update:** [Phase 6–7 handoff](PHASE6_7_HANDOFF.md) describes the newer stable parent IDs, N-layer company/outlet hierarchy, shared CSV/individual employee entry, branch boundaries and integration dependencies. **These remain frontend previews with no backend connection. Phase 5 S3 Publish is deferred to Renjith’s contract.** Earlier sections below are historical context; use the newer handoff for these fields and flows.
 
 Updated: **2026-12-04** (Asia/Kolkata)

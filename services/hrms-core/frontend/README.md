@@ -1,102 +1,55 @@
-# Peak HRMS frontend
+# Peak HRMS tenant frontend
 
-Responsive React/Vite workspace for the HRMS screens. The new onboarding and workspace flows are frontend previews and are not connected to the existing FastAPI APIs.
+Updated **2026-12-07** (Asia/Kolkata). Active integration branch: **codex/admin-tenant-demo-handoff**.
 
-For the standalone ZIP delivery, follow [Run the wireframes](RUN-WIREFRAMES.md): Node/npm requirements, exact extraction/start commands, demo navigation and persistence limits. No backend is required to run the screens.
+**Frontend only: no backend APIs, authentication, first-run, invitation delivery, S3 Publish, database or Docker changes. No main/QA merge or PR.**
 
-See [Onboarding API integration handoff](ONBOARDING_API_HANDOFF.md) for the implementation files, existing endpoint references and integration gaps.
+Port **5173 is the tenant HRMS app**. The old platform console is removed. Port **5174 is the only Peak admin portal**, in the independent services/peak/admin-frontend package. This integration branch includes both services; the earlier codex/company-setup-hierarchy-employees and features/p_admin_portal branches remain preserved.
 
-See [Group onboarding integration and demo guide](GROUP_ONBOARDING_HANDOFF.md), updated **2026-12-04**, for the current files, six-step JSON/localStorage format, first-run and branding mappings, proposed backend connection sequence, ten-step resource map and demo/acceptance instructions. **The onboarding UI has no backend API integration yet; JSON download and localStorage do not create a backend client or activate company setup.**
+## Run and demonstrate
 
-Open the [updated original-format data model](docs/Hotel%20Vivek%20HRMS%20data%20model%20(updated).html) for the current captured fields and schema in the original HTML layout. The separate [frontend alignment companion](docs/HRMS_DATA_MODEL_FRONTEND_2026-12-02.html) remains available as an additional reference. These are review documents based on a pinned backend snapshot; they do not change the database or imply API integration is complete.
+Run the admin app in one terminal:
 
-## Phases 6–7: hierarchy and employee onboarding (2026-12-07)
-
-Current feature branch: **codex/company-setup-hierarchy-employees**, created from QA f1b8fce with only the preserved tenant frontend restored from a268d41. The separate phases 1–4 admin portal stays on **features/p_admin_portal**, in services/peak/admin-frontend. It is not copied into this tenant branch.
-
-See [Phase 6–7 handoff](PHASE6_7_HANDOFF.md) for every affected screen/file, parent-ID examples, CSV columns, integration mapping, data lifetimes and the demo checklist. Phase 6 adds nested legal companies and nested same-company outlets, safe parent selection and a searchable review tree. Phase 7 adds the shared individual employee form alongside CSV, fixes Hotel Vivek Add/Import navigation, and feeds added/imported people into their own directory.
-
-**Backend remains untouched and unconnected. Phase 5 S3 Publish is deferred until Renjith supplies the pre-signed upload and provisioning contract. Parent IDs in the preview are not backend RIDs. No main/QA merge or PR is included.** The December 2 HTML model remains a dated reference; the newer frontend additions are specified in this handoff.
-
-## Run locally
-
-```bash
-npm install
-npm run dev
+```powershell
+cd D:\Apps\HRMS\services\peak\admin-frontend
+npm.cmd ci
+npm.cmd run dev
 ```
 
-The Vite development server proxies `/api` requests to `http://localhost:8000`.
+Run this tenant app in another:
 
-The platform console and new client workspaces are frontend previews. The six-step group configuration is saved in browser `localStorage` when **Save draft & exit** or **Go live & prepare invitation** succeeds and is restored in the client list after refresh. Unsaved form edits, subsequent company setup, module records and role sessions remain in React memory and reset on refresh. No real authentication, email delivery, payments or backend writes are performed by these flows. The separate invitation preview described below persists only local demonstration records. The existing Hotel Vivek demo keeps its separate sample screens and storage.
+```powershell
+cd D:\Apps\HRMS\services\hrms-core\frontend
+npm.cmd ci
+npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
 
-Open workspace shows a branded login with HR Manager, Department head, General Manager and Employee previews. Each role opens its relevant screen; new group records stay scoped to that group. Employee previews show the selected employee’s records and separate chat history.
+Start at **http://127.0.0.1:5174/** → Tenant workspaces → **Open workspace** on a Ready demo tenant. The new 5173 tab receives that group's configuration and shows its branded four-role login. HR Manager opens company setup and employee screens. Newly configured groups need a local simulated Ready deployment status before Open workspace is enabled; View tenant → Demo controls provides that status simulation. It does not provision AWS resources.
 
-Imports support CSV. Export Excel workbooks to CSV first. Templates, validation errors, row corrections and employee numbering are handled locally in the browser.
+Opening **http://127.0.0.1:5173/** directly shows Hotel Vivek's sample tenant login. It no longer shows a client list or six-step onboarding. Back to Peak admin navigates to 5174; Switch role / sign out stays in the selected tenant. The actual sample Hotel Vivek retains its legacy screens and saved setup; other tenant IDs use their own empty setup/operational records.
 
-Run `npm test` for invitation links/storage, CSV, import isolation, numbering and payroll checks, and `npm run build` for the production bundle.
+See the [demo bridge handoff](../../peak/admin-frontend/docs/DEMO_WORKSPACE_HANDOFF.md) for public URL settings, exact message checks, data lifetimes, error recovery, files and integration boundaries. Defaults require no environment file. For different URLs, configure VITE_ADMIN_PORTAL_URL here and VITE_TENANT_PREVIEW_URL in the admin app; use the exact same hostname/ports in the browser. The Vite config retains its existing /api proxy, but these preview flows make no backend API calls.
 
-## Six-step group onboarding JSON download
+## Company setup and employee onboarding
 
-Open **Onboard new group**, complete its six steps, then click **Go live & prepare invitation**. After the existing validations and confirmation pass, this action automatically downloads `<group-code>-group-onboarding-mock-YYYY-MM-DD.json`, saves the group configuration in this browser, and opens that same group's administrator invitation composer. Open workspace remains available for its existing branded role login preview. No download occurs for an invalid/unconfirmed launch. Saving a draft or opening an existing workspace does not trigger this export.
+Phases 6–7 remain implemented: nested legal companies and same-company outlets, stable parent IDs, cycle/orphan validation, searchable hierarchy/review, individual employee creation and CSV import sharing numbering/validation/records. Hotel Vivek Add employee and Import open the correct screens. See [Phase 6–7 handoff](PHASE6_7_HANDOFF.md) for fields, parent-to-RID mapping, module scope and backend dependencies.
 
-The `peak-hrms.group-onboarding-preview` file has `schemaVersion: 1`, an export timestamp, the generated group ID, `mode: "frontend-mock"`, `backendConnected: false`, and six sections under `steps`:
+Step 10's **Download setup JSON** still exports the selected tenant's ten-step setup using peak-hrms.setup-preview. No backend client or go-live is created. Export Excel to CSV before import; validation, correction and record creation are local. The separate sensitive-field/history/effective-date Jira work is not claimed complete.
 
-1. `groupProfile`: name, code, industry, workspace slug, city and country.
-2. `brandExperience`: application name, logo, accent, navigation style, density and welcome message.
-3. `companyStructure`: the companies added in Step 3, with names/codes and IDs when present. An intentionally deferred company structure stays empty.
-4. `modulesDefaults`: selected modules, currency, time zone, financial year start and language.
-5. `primaryAdmin`: name, email and selected access role.
-6. `reviewLaunch`: selected launch date, confirmation and local preview status.
+## Persistence and retired previews
 
-Uploaded logos now use embedded data URLs so newly uploaded logos remain usable in the downloaded JSON. Launch waits while a logo is being read. This remains a local demo snapshot: it does not create a deployment, run first-run setup, provision an admin, send invitations or write to any API/database. It excludes subsequent company-setup and operational records. If file generation fails, an inline error keeps the wizard open for retry. The existing ten-step company export below remains a separate action.
+- The admin portal owns its separate sample/configuration localStorage on **5174**. Six-step onboarding and invitations now live there; it previews/copies configuration JSON and does not automatically download or publish it.
+- The bridge stores only the selected projected configuration in this tab's **sessionStorage**, key peak-tenant-demo-handoff-v1. Reload restores branding and returns to role selection. This cache contains no employee/module records or authentication secrets.
+- New-group setup, operational records and role sessions remain React state and reset on reload. Reopen through the portal for updated branding/configuration. There is no ongoing two-way sync.
+- Hotel Vivek keeps its sample setup under the existing peak-tenant-onboarding-v3 localStorage key. It is not applied to other tenant IDs.
+- Old peak-demo-groups-v1 and peak-admin-invitations-v1 browser records are not deleted or silently imported. The old tenant PlatformConsole.jsx is removed; earlier invitation/export/storage helper files and tests remain historical references with no mounted admin route.
+- [GROUP_ONBOARDING_HANDOFF.md](GROUP_ONBOARDING_HANDOFF.md), [ONBOARDING_API_HANDOFF.md](ONBOARDING_API_HANDOFF.md), [FIRST_ADMIN_INVITATION_HANDOFF.md](FIRST_ADMIN_INVITATION_HANDOFF.md) and [RUN-WIREFRAMES.md](RUN-WIREFRAMES.md) contain older workflow/ZIP history. Use the current bridge guide above for today's entry flow. The older six-step download/custom invitation screens are not active on 5173.
 
-Implementation: [PlatformConsole.jsx](src/PlatformConsole.jsx), [groupOnboardingExport.js](src/groupOnboardingExport.js), and [group-onboarding-export.test.mjs](tests/group-onboarding-export.test.mjs).
+## Checks and documentation
 
-## First administrator invitation preview
+Run npm test and npm run build from this folder. The full combined checkout checks protocol parity between independent services; the parity test skips if this tenant folder is copied out alone. No dependency versions were changed.
 
-See [First-admin invitation handoff](FIRST_ADMIN_INVITATION_HANDOFF.md), updated **2026-12-04**, for the screen flow, local link behaviour, data format and teammate integration steps. **This feature sends no email and creates no backend account.**
-
-Group launch now uses **Go live & prepare invitation**: it still downloads the six-step JSON and saves the demo group, then opens a prefilled invitation composer. Existing Live clients also have **Admin invitation** below Open workspace. The composer supports recipient name/email/mobile, link validity, live email preview, local invitation preparation, copy link, email download and revocation. Its setup link opens a branded recipient screen with provided name/email, mobile validation and workspace confirmation, then a preview-complete state and existing role login.
-
-The separate localStorage key is **peak-admin-invitations-v1**. Links use the current origin/path and an opaque `#admin-setup=<id>` hash; they work only in the browser profile and origin containing that record. Other browsers/devices cannot resolve them. Expiry/revocation/completion are local preview states, not security controls or backend first-run status. No password, setup key or access token is requested/stored. Invitation details are synthetic local demo data. Clearing this site's storage invalidates the previews. The existing six-step JSON contract remains unchanged.
-
-Implementation: [AdminInvitation.jsx](src/AdminInvitation.jsx), [adminInvitation.js](src/adminInvitation.js), [adminInvitation.css](src/adminInvitation.css), platform/app routing and [invitation tests](tests/admin-invitation.test.mjs). Token verification, first-admin creation, temporary-password login and password setup still need backend-connected UI. The invitation preview does not create client infrastructure.
-
-## Browser storage for the group demo
-
-- Storage key: `peak-demo-groups-v1`. Its versioned `peak-hrms.demo-groups` document contains six-step group onboarding snapshots in `groups`, using the same `peak-hrms.group-onboarding-preview` format as the downloaded files. Files already in Downloads are not automatically imported.
-- **Save draft & exit** saves even incomplete drafts. **Go live & prepare invitation** saves a validated local Live group and still downloads its JSON. Refresh returns to the platform client list; choose **Continue setup** or **Open workspace** to reopen the saved group. Group branding, embedded logo, companies, selected modules, defaults, primary admin details and launch configuration are restored. The current wizard step and role session are not restored.
-- `src/demoGroupStorage.js` validates stored records and restores only the six-step fields. The Hotel Vivek sample remains separate. Later ten-step company records, employee counts, operational module records, chats and credentials are excluded from this storage; company setup starts fresh after refresh for a new group.
-- This is local browser persistence for demonstrations, not backend/database persistence or authentication. Use synthetic data. It belongs to the exact origin and browser profile: `http://localhost:5173` and `http://127.0.0.1:5173` have different storage. Clearing this site's browser data removes the saved demo groups; downloaded JSON files remain separate. Other devices/profiles do not automatically receive these records.
-- If storage is full or blocked, save/launch displays a message and keeps the form open for retry. A launch download may already have succeeded before a storage failure; it is not proof of persistence. Invalid/unsupported saved JSON falls back to sample clients with a visible notice and is not silently removed. No automatic autosave, JSON import, cross-tab merge or database synchronisation was added.
-- Validation helpers and cases are in [demo-group-storage.test.mjs](tests/demo-group-storage.test.mjs), including restore, multiple groups, draft-to-live replacement, malformed data and blocked/quota storage errors.
-
-## Mock company setup JSON export
-
-Open **Company setup → 10. Review & go live → Download setup JSON**. The button works for a draft or a preview that has gone live, including a draft with blockers. It downloads `<group-code>-company-setup-mock-YYYY-MM-DD.json` from the current group's setup state. Exporting does not activate the workspace or change its data.
-
-The versioned `peak-hrms.setup-preview` file contains:
-
-- `group`: the available group profile, logo, theme, modules, operating defaults and primary admin details. The legacy Hotel Vivek demo supplies its name/code; it does not have a separate group configuration in the setup component.
-- `companySetup`: legal entities/signatories, outlets, registrations, banks, departments, designations, grades, employment types, numbering, time settings, users, outlet categories, employee-import summary and available imported records, selected go-live date and local preview status. IDs and company/outlet references remain unchanged.
-- `review`: the current checklist, blocker count and readiness including whether a go-live date was selected. These are frontend checks, not a backend review run.
-- Export metadata: `schemaVersion: 1`, timestamp, `mode: "frontend-mock"` and `backendConnected: false`.
-
-The file captures values already held in the current UI; it does not generate missing records. Unimported CSV rows, raw upload data and operational workspace collections are excluded. The legacy demo may have an imported count without underlying imported records. Current captured identity values are exported as held; a bank record containing only last four digits cannot produce a full account number. Use synthetic demo data for a shared mock fixture. This format is not an API request, database seed, client deployment configuration or refresh/restore feature; a backend developer must map and validate it against the real APIs. No first-run integration or persistence was added.
-
-Implementation: [TenantOnboarding.jsx](src/TenantOnboarding.jsx) renders the Step 10 action; [tenantSetupExport.js](src/tenantSetupExport.js) builds and downloads the snapshot. Snapshot isolation, relationships and readiness are covered in [tenant-setup-export.test.mjs](tests/tenant-setup-export.test.mjs).
-
-## Design direction
-
-- Manrope from Google Fonts
-- White, warm-grey and ink palette with restrained indigo accents
-- Desktop, tablet and mobile layouts
-- Reduced-motion support and keyboard-visible focus states
-- Shared primitives for buttons, fields, cards, tables, badges and responsive navigation
-
-## Documentation maintenance
-
-Every frontend file change must include a detailed, dated update to this README in the same task and, when committed, the same commit. Record the date in `YYYY-MM-DD` format using Asia/Kolkata time, explain the affected screens/files and resulting behavior, and include actual validation results and relevant limitations. Keep the main setup and integration instructions current. This standing requirement is recorded in [AGENTS.md](AGENTS.md).
+Every frontend change must update this README with a dated description, file/screen scope, actual validation and remaining dependencies, as recorded in [AGENTS.md](AGENTS.md). AGENTS.md was not edited by this change.
 
 ## Data model reference
 
@@ -111,6 +64,15 @@ The generator reads backend Git objects at `5b947926723c150c0285fe4d0c61c1dad488
 The separate frontend-alignment companion embeds its data and SVG renderer, so its diagrams and filters do not need a runtime CDN. Google Fonts is optional; system fonts are used when unavailable. The original-format update preserves the source file's Mermaid CDN and font imports instead. Both references separate deployed client configuration, nested legal entities and frontend-only module collections, and mark effective-date/reason forms, history views and consistent sensitive-value masking as pending Jira work.
 
 ## Change log
+
+### 2026-12-07 — Remove duplicate admin console and connect the standalone portal
+
+- Integration branch codex/admin-tenant-demo-handoff starts from 8a93a2b and restores only the independent admin frontend from features/p_admin_portal (6fad7e6). Both frontend services can run in one checkout; earlier feature branches stay intact.
+- Removed src/PlatformConsole.jsx and its mounted directory/group wizard/invitation routes. App.jsx now begins with tenant role login, renders the selected GroupWorkspace or preserved Hotel Vivek sample, and navigates back to the real admin origin. TenantLogin.jsx and GroupWorkspace.jsx use Back to Peak admin. Added tenantPreviewDefaults.js and loading/recovery styling.
+- Added demoWorkspaceProtocol.js and useDemoWorkspace.js for a projected configuration handoff through exact-origin/source/window/request/tenant-checked postMessage. .env.example documents the public portal URL. Per-tab sessionStorage restores only that selected configuration on reload; role/setup/module state is not made persistent. No password/JWT/setup key/employee records are transferred.
+- Added five protocol tests in demo-workspace.test.mjs, updated this README, root README, archived-guide notices and the shared demo bridge documentation. Parent references, CSV/individual employee behavior and Hotel Vivek's existing local setup remain intact.
+- Validation: tenant 34 tests and admin 12 tests passed; both Vite production builds passed on the final implementation. Browser verified 5174 Meridian Open workspace → branded 5173 role login → empty company setup; reload/role switching retained tenant identity; Back to Peak admin opened that tenant's details on 5174; direct 5173 showed Hotel Vivek login/tenant screens with no legacy console. Final production builds and Git whitespace checks passed. The later directory-row Hotel Vivek launch, preserved wizard and copied-link recovery were also verified in the browser.
+- Still frontend only. Real Cognito login/invites, backend persistence/first-run, deployment readiness and phase 5 S3 Publish remain dependencies.
 
 ### 2026-12-07 — Phase 6 hierarchy and phase 7 employee entry on a separate QA-based branch
 

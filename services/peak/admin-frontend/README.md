@@ -1,0 +1,213 @@
+# Peak admin frontend
+
+Updated: **2026-12-07** (Asia/Kolkata).
+
+**Niraj’s phases 1–4: independent service and QA-based branch; renovated platform portal; manual first-admin invitation UI; cross-tenant user KPI views. The tenant directory and invitation delivery remain frontend previews. No backend code, database, Cognito pool or infrastructure was changed.**
+
+## Connected tenant demo (2026-12-07)
+
+Current integration branch: **codex/admin-tenant-demo-handoff**. It includes both independent frontend packages, preserving the earlier features/p_admin_portal and codex/company-setup-hierarchy-employees branches. Start this service on **5174** and services/hrms-core/frontend on **5173** in separate terminals; no branch switching is needed on this integration branch.
+
+**5174 is the only admin portal.** Open workspace on a Ready demo tenant now launches the separate 5173 app with that selected group's branding and configured companies/modules. Its role picker opens company setup and HR screens with the group's own data. New groups start with fresh setup/employee/module records; the Hotel Vivek sample retains its separate sample setup. No tenant HRMS screens are embedded in this portal.
+
+See [Admin → tenant demo handoff](docs/DEMO_WORKSPACE_HANDOFF.md) for the complete startup/demo steps, projected payload, origin/source/request/tenant checks, per-tab cache, recovery behavior, file ownership and production dependencies. VITE_TENANT_PREVIEW_URL defaults to http://127.0.0.1:5173/; the tenant's VITE_ADMIN_PORTAL_URL defaults to this portal on http://127.0.0.1:5174/. Match the exact hostname/port; no secrets belong in these public settings.
+
+This transfers a one-time **frontend configuration snapshot**, not authentication, deployment readiness verification or ongoing data sync. No passwords/JWTs/setup keys/employee records enter the URL or bridge. The two ports retain separate localStorage. Old groups previously saved in the 5173 console are not silently migrated into this portal. Phase 5 Publish still waits for Renjith's S3 contract.
+
+## What I implemented
+
+| Phase / meeting action | Work completed in this service | Remaining dependency |
+| --- | --- | --- |
+| Phase 1 / actions 1–2 | Preserved the previous frontend on its existing branch, created `features/p_admin_portal` directly from fetched QA, introduced independent `services/peak/admin-frontend`, its own package/lockfile, Vite entry and local port 5174. Pushed the implementation feature branch to the original repository after verifying write access. | Renjith’s review/hosting and the human handoff message remain separate actions; no message was automatically sent. |
+| Phase 2 / action 3 | Renovated the existing platform design into an independent portal: overview, tenant directory, filters, detail dialog, six-step group configuration and integration-readiness screen. No tenant workspace is mounted inside the portal. | Renjith’s review and S3/CloudFront hosting. The directory is still local sample data, not a cross-account tenant inventory API. |
+| Phase 3 / action 4 | Manual tenant selection, ready-deployment gating, prefilled/validated admin details, live email example, invitation preparation, copy-link and username/Cognito-handoff preview. No Download email, custom password form or separate email service. | Authorized Cognito invite operation, tenant-to-pool mapping, email template, hosted-login configuration and actual delivery from Renjith/Aryaman. |
+| Phase 4 / action 5 | Total login users across tenants, total tenants, ready deployments and pending invitations; per-tenant user breakdown; sample/live source separation; refresh/loading/unconfigured/error handling; opt-in read-only live metrics adapter. | Actual live values require the agreed, authorized platform metrics endpoint. The adapter response is proposed frontend shape, not an existing backend API. |
+
+**Phase 4 is frontend-ready; it is not complete against the meeting’s live-data acceptance criterion until an agreed real endpoint is connected and verified. Phase 3 similarly does not claim real invitation delivery.**
+
+## Branch and preservation evidence
+
+- Original phases 1–4 implementation branch: **`features/p_admin_portal`**. The later linked demo is on **`codex/admin-tenant-demo-handoff`**.
+- QA was fetched from `origin` before branch creation. Base: **`f1b8fce5cba23c2de0d491190e00c4e41717be02`**, subject `first commit`. QA contained only the repository README at that point.
+- Previous branch: **`feature/PEAKHRMS-171-frontend-wizard-ui`**.
+- Preservation commit: **`a268d413f9d75f13c52298955d4673309cfc693c`**, `PEAKHRMS-171: preserve tenant UI and admin invitation preview before portal split`.
+- That checkpoint includes the prior tenant UI, invitation preview and standalone ZIP/handoff docs. Its 21 Node tests and Vite build passed before switching branches.
+- The preservation checkpoint was pushed to `handoff/feature/PEAKHRMS-171-frontend-wizard-ui` and its remote SHA was verified as a268d413f9d75f13c52298955d4673309cfc693c.
+- The standalone portal implementation was committed as **`7d46325cfbca98aacb87508fb7c380d72c0d0723`** and pushed to **`origin/features/p_admin_portal`** in `ranjit-thamattur/hrmss`. The remote branch SHA matched. This documentation may be followed by a delivery-note commit; use `git log -1` for the latest tip. No PR was opened.
+- This branch adds a new service to the QA baseline. It does not cherry-pick/merge the entire old UI branch or copy backend services into QA. The old tracked service folders remain in the preserved branch. Existing ignored dependency/build directories in the working folder are not deliveries and are not committed.
+- Backend checkout/runtime Docker configuration was not modified by this implementation. No merge into main or QA, and no PR, was performed.
+
+## Run locally
+
+Requires **Node 22.12+** and npm. Locked versions currently include React 19.3.1, Vite 8.4.0, React plugin 6.3.0 and lucide-react 1.84.0. The versions are pinned in package.json and package-lock.json; no AWS SDK or new backend dependency was added.
+
+Windows PowerShell / VS Code terminal:
+
+```powershell
+cd D:\Apps\HRMS\services\peak\admin-frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+macOS/Linux, from this service folder:
+
+```bash
+npm ci
+npm run dev
+```
+
+Open **http://127.0.0.1:5174/**. The service binds loopback and uses strict port selection: it reports a conflict rather than silently switching ports. Stop it with Ctrl+C in its terminal. It requires no Docker and does not proxy requests to the Hotel Vivek backend. Tenant port 5173 is not this new portal.
+
+```powershell
+npm.cmd test
+npm.cmd run build
+npm.cmd run preview
+```
+
+Preview serves the production bundle on **http://127.0.0.1:4174/**. The build uses a relative asset base. Renjith must still configure S3/CloudFront, cache/error handling, HTTPS and the intended domain; no hosting resources are created by the build.
+
+Manrope is loaded from Google Fonts, with Arial/system fallback if the font network request is unavailable. White/warm-grey surfaces, ink text and subtle sage accents reuse the existing design direction. Responsive navigation, mobile table cards, keyboard focus and reduced-motion styles are included.
+
+## Screen flow and business boundaries
+
+```text
+Overview / tenant directory
+  -> Onboard group (six steps)
+  -> Save configuration / inspect JSON
+  -> Deployment remains Not provisioned
+  -> Infrastructure reports Ready (future integration)
+  -> Operator opens Admin invitations manually
+  -> Cognito invitation action (currently a local preview)
+  -> Username -> Cognito managed login -> tenant company setup (handoff preview only)
+```
+
+### Overview and tenant directory
+
+- The overview shows platform metrics, per-tenant login-user distribution and recent tenant cards. View tenants / View all tenants opens the directory.
+- Search matches name, code and industry. The deployment filter is independent of configuration readiness. Empty results have Clear filters.
+- View tenant opens a keyboard-accessible native dialog with captured admin/application details, configuration preview/copy and manual invitation access.
+- Configuration readiness, deployment readiness and invitation preparation are separate values. A saved group never automatically becomes Ready or creates a user.
+- Open workspace is available for Ready demo tenants in the overview/list and tenant detail dialog. It opens the independent tenant frontend through the documented local demo handoff; it does not embed HRMS-core screens. Production tenant URLs and authentication must still come from deployment/integration services.
+
+### Six-step group configuration
+
+The existing platform wizard/design was reused locally in `src/GroupWizard.jsx`: Group profile; Brand & experience; Company structure; Modules & defaults; Primary admin; Review configuration.
+
+- Save draft & exit retains incomplete draft fields locally. Save configuration validates group name/code/slug, application name and primary admin identity, requires confirmation/proposed launch date, and saves for review.
+- Existing code/slug conflicts are rejected. Editing a configuration does not alter its deployment/user-count metadata supplied by the directory model.
+- Upload logo uses a data URL and waits for file reading; this is demo branding data. Logo limits/production upload storage require the eventual configuration contract.
+- **Save configuration does not download JSON, upload to S3, provision a tenant, mark a deployment Ready or open/send an invitation automatically.**
+- Preview configuration JSON / Copy JSON is explicitly a frontend review artifact. It retains the six-section `peak-hrms.group-onboarding-preview` schemaVersion 1, `mode: frontend-mock`, `backendConnected: false`, timestamp, group ID and a Draft review status. It is not yet an accepted production provisioning contract.
+- Publish/Deploy dependency is described in the detail screen. Real S3 publishing is **phase 5**, outside the current phases 1–4 request; Renjith supplies the pre-signed URL and provisioning pipeline.
+
+### Manual invitation and Cognito flow
+
+1. Open Admin invitations or Invite admin from a Ready tenant. Tenant selection changes the prefilled name/email.
+2. Not provisioned, Provisioning and Failed tenants show the readiness explanation and disable Send invite. The model also rechecks readiness before preparing a record.
+3. Validate name and work email. Send invite · preview creates a local record and explicitly says no email was sent. It does not generate passwords, increment login-user counts or call Cognito.
+4. Copy link copies an opaque local preview URL. If clipboard access fails, the input is selected for manual copying. The email example and preview link correspond to the prepared recipient; changing recipient fields requires preparing a new preview before copying/opening it.
+5. Preview invitation opens `#invite-preview=<id>`. The page asks for username only. Continue with Cognito demonstrates the expected handoff; it does not request a password or perform a redirect to an invented domain.
+6. The handoff explains Cognito-hosted temporary-password login/password change and return to company setup. The real client application, auth/session handling and callback are integration dependencies.
+
+There is **no .eml download, custom temporary-password generator, mailto/send service, OTP form, custom password-change screen or first-run setup-token screen** in this service. The old first-run/Postman exercise is preserved in the previous branch; it is not the new production portal journey.
+
+Invitation previews persist only in this browser profile/site. A copied link cannot invite a person on another device/browser and is not an authentication credential. Cognito’s real email must contain the approved client sign-in URL and generated login details. Template contents, invitation lifetime, retry/resend semantics and first-admin permission checks must follow the backend/Cognito contract.
+
+### Explicit readiness simulation
+
+View tenant -> **Demo controls · simulate readiness** exposes a local deployment-status selector so reviewers can test gating without provisioning AWS resources. It is deliberately separate from Save configuration. Every change shows a no-AWS-resources-provisioned notice.
+
+This is a demonstrative control, not an operator capability to set real infrastructure readiness. Hide/remove it in connected production mode; the backend/integration must enforce readiness and invite authorization independently of frontend flags.
+
+## KPI definitions and live-data adapter
+
+The four initial cards are **Total users**, **Total tenants**, **Deployments ready** and **Pending invitations**. Total users means login accounts, not employees, imported employee rows or invitation-preview records.
+
+- Demo data is the default and clearly labelled. The four initial synthetic tenants total **20 login users**, **4 tenants**, **2 Ready deployments** and **2 pending invitations**. Adding a local configuration starts with 0 users. Preparing a preview does not create a user or change actual pending-invitation counts.
+- Directory filters do not narrow the overview's across-all-tenants total. The breakdown includes each loaded sample tenant, including zero-user tenants.
+- Refresh recomputes sample figures or rereads the configured metrics endpoint. Source/time labels identify what was loaded. Switching modes clears the other mode's values.
+- Live metrics without configuration show dashes and a dependency message. Network/permission/malformed-response failures show errors and Retry; sample figures are not substituted into live mode.
+
+To connect an **approved metrics endpoint**, copy `.env.example` to `.env.local` and set the public URL:
+
+```dotenv
+VITE_PORTAL_METRICS_URL=https://your-approved-platform-api.example/metrics
+```
+
+The address above is an example, not an implemented endpoint. Restart Vite after changing environment configuration. **Never place AWS keys, setup tokens, JWTs, passwords or an app-client secret in VITE_* configuration.**
+
+`src/metrics.js` makes a GET request with Accept: application/json, same-origin credentials and AbortSignal. It validates the response and rejects insecure nonlocal HTTP/embedded credentials. HTTPS and local development URLs are supported. Cross-origin CORS and any required authenticated fetch/token provider must be agreed/connected by Aryaman; this code does not create a platform login session. See [proposed integration contracts](docs/INTEGRATION_CONTRACTS.md).
+
+## Storage, isolation and security scope
+
+- Local key: **`peak-admin-portal-preview-v1`**. It is separate from the old tenant wizard/group/chat/invitation keys. Data belongs to the exact origin/profile; 127.0.0.1 and localhost are separate.
+- The stored document has schemaVersion 1, public tenant configuration/preview metadata and invitation-preview records. It is not a backend database or authentication system.
+- Allowed tenant fields include identity/branding/defaults, initial company names/codes, primary admin name/email, configuration readiness, demo deployment state and sample user-count metadata. Invitation fields are opaque ID, tenant ID/code, recipient name/email, prepared time, Preview prepared status, not-sent delivery and frontend-preview mode.
+- Whitelisting excludes passwords, temporary passwords, setup keys, tokens, arbitrary operational/company records and unknown properties when saving. Local sample contacts are synthetic; do not put real sensitive client data in this demo.
+- Invalid saved data produces a visible fallback notice without deleting the saved value. A blocked/full browser store causes a visible failed save and leaves the current form/state available for retry.
+- Frontend flags, cached roles and local invite IDs are not authorization. Production must validate Cognito tokens and enforce client scope/permissions at the API/authorizer.
+- No actual user/permission database tables were deleted or changed based on the meeting. Renjith/Aryaman own reconciliation of their existing backend model with Cognito claims.
+
+## Exact files and responsibilities
+
+| Path relative to this service | Purpose |
+| --- | --- |
+| `package.json`, `package-lock.json`, `vite.config.js`, `index.html`, `.env.example` | Independent service, pinned frontend dependencies, port/build settings and public metrics URL example |
+| `src/main.jsx` | Independent React entry; local styles only |
+| `src/App.jsx` | Portal shell, navigation, directory/search/filter, tenant detail dialog, explicit readiness simulation and integration status |
+| `src/GroupWizard.jsx` | Reused six-step platform configuration UI, with save-only lifecycle |
+| `src/InvitationPage.jsx` | Manual admin invitation composer, Cognito email example, copy/open link and username-only handoff preview |
+| `src/MetricsPanel.jsx` | Demo/live KPI views, source/time labels, per-tenant distribution and pending/error states |
+| `src/portalModel.js` | Synthetic fixtures, validation, readiness gates, public configuration snapshots and namespaced local persistence |
+| `src/metrics.js` | Demo aggregation and proposed read-only live endpoint adapter |
+| `src/components.jsx` | Local buttons/fields/brand/status and native modal with Escape/focus restoration |
+| `src/styles.css`, `src/wizard.css` | Renovated portal styling plus reused wizard styling; responsive/focus/reduced-motion behavior |
+| `tests/portal.test.mjs` | Behavior tests for readiness, configuration lifecycle, isolation, secret exclusion, user metrics and HTTP adapter failures |
+| `docs/INTEGRATION_CONTRACTS.md` | Proposed adapter shape, Cognito/readiness/S3 dependencies, ownership and validation expectations |
+
+No import points to `services/hrms-core`, `hotel_vivek_frontend` or a backend module. This service can be copied/built independently with its own lockfile. The parent service directories do not require a Node workspace or backend to run it.
+
+## Dependencies and owners
+
+| Dependency | Owner | What Niraj needs | What stays blocked until then |
+| --- | --- | --- | --- |
+| Portal review and hosting | Renjith | Screen review, S3/CloudFront domain/build deployment settings | Hosted production portal |
+| Tenant directory/readiness | Renjith / Aryaman | Authorized inventory contract and trusted ready/failed/provisioning states | Real directory and production invite eligibility |
+| Cognito first-admin invitation | Renjith / Aryaman | Safe cross-account operation, tenant pool resolution, permissions, input/result/error contract, email template, resend behavior | Real sends, delivery status and real preview/login URL |
+| Cognito demonstration | Aayush / Priyanka | Actual invite example and username-first/managed-login walkthrough | Final review of handoff copy and redirect behavior |
+| Live metrics | Renjith / Aryaman | Authorized aggregate endpoint, count definitions (including disabled users), freshness/pagination and auth/CORS contract | Real cross-tenant KPI acceptance |
+| Six-step S3 publish | Renjith | Accepted JSON contract, signed method/headers, object-key strategy, URL expiry/refresh, CORS and pipeline completion/readiness signal | Phase 5 publish/upload; no implementation in this delivery |
+| Backend integration | Aryaman | Reconcile proposed adapters with actual APIs, wire authenticated data/actions | End-to-end production workflow |
+| Jira/review | Priyanka / Niraj | Confirm ticket IDs, move only genuinely accepted work to Done | No ticket status was changed by this coding session |
+
+N-layer company hierarchy and bulk/single employee onboarding remain **phases 6–7** from Niraj's meeting action list. Their screens/schema were not changed here. During Aryaman’s 11–21 December availability constraints, use this README and the integration contract rather than relying on chat history.
+
+## Validation and review checklist
+
+- Baseline tenant UI preservation: 21 tests and its production build passed before switching branches.
+- New service: 12 behavior tests currently cover readiness gating, configuration/deployment separation, duplicate identity protection, recipient validation, URL credential exclusion, isolated persistence, malformed/quota storage, six-step snapshots, login-user-vs-employee KPI meaning and live HTTP/permission handling.
+- Browser checks performed during implementation: overview/demo counts, live-unconfigured dashes, search/clear, ready/unready tenant switching, invitation gating/preparation/copy, username/Cognito handoff and refresh, configuration save without auto-deployment/download/invite, JSON preview/copy and explicit readiness simulation.
+- Responsive checks covered desktop plus 390px mobile and 768px tablet bounds; no document horizontal overflow was observed. Final regression/build/whitespace and additional HTTP-fixture results are recorded in the change log below.
+- These checks do not establish actual email delivery, AWS provisioning, production authentication or live multi-account metrics. No backend smoke test or Docker reset is necessary for this frontend-only change and none was performed.
+
+## Change log
+
+### 2026-12-07 — Connect Open workspace to the tenant frontend
+
+- Restored this independent service onto codex/admin-tenant-demo-handoff alongside the completed tenant phases 6–7. Original service/tenant branches remain preserved; no backend code or merge to main/QA is included.
+- App.jsx now provides Open workspace in overview/directory rows and tenant details, gated on local Ready status. Returning from a tenant opens its portal details via a tenant-ID fragment. Integration readiness distinguishes the connected local preview from pending production sign-in.
+- Added useWorkspaceLaunch.js and the standalone demoWorkspaceProtocol.js copy. The portal opens a new tab, responds only to the matching origin/source/window/request/tenant, and sends a projected public/demo configuration rather than employee or auth data. Popup blocking, invalid configuration and missing handoff acknowledgement produce visible recovery notices. .env.example documents the public tenant URL.
+- Updated this README, docs/INTEGRATION_CONTRACTS.md and docs/DEMO_WORKSPACE_HANDOFF.md. Tenant PlatformConsole.jsx is removed on this integration branch; 5173 opens a branded role picker, with the old console/invitation routes retired.
+- Validation: 12 admin tests and 34 tenant tests passed, including five protocol/data-exclusion/origin/URL cases. Both production builds passed on the final implementation. Actual browser new-tab test verified Meridian branding → role login → empty company setup, same-tenant reload/sign-out and return to tenant details on 5174. Direct 5173 showed Hotel Vivek tenant login/screens. Final production builds and Git whitespace checks passed; the repaired directory-row launch, Hotel Vivek wizard and missing-opener recovery were also verified.
+- This is a frontend demo bridge only. Cognito, S3 Publish, actual readiness, backend first-run and persistent tenant records remain unconnected.
+
+### 2026-12-07 — Niraj phases 1–4: independent portal, manual Cognito invitation UI and KPI views
+
+- Preserved previous UI in commit a268d413f9d75f13c52298955d4673309cfc693c on its original feature branch and created features/p_admin_portal from origin/qa f1b8fce5cba23c2de0d491190e00c4e41717be02. QA contained only a README, so this branch intentionally introduces only the standalone platform frontend and its docs/ignore rules.
+- Created this independent service with pinned React/Vite/lucide dependencies and strict loopback dev/preview ports 5174/4174. Reused the old platform wizard and visual language without tenant app imports.
+- Renovated overview/directory/details, added search/filter and separate lifecycle states. Saving configuration remains local and does not download/publish/provision or auto-invite. Included public JSON preview/copy and explicitly labelled demo readiness controls.
+- Added the manual first-admin invitation composer and local link preview aligned with Cognito-managed sign-in. Removed email download/custom setup-key/password capture from the new portal; real delivery remains a dependency.
+- Added sample/live KPI modes, total login users (not employee count), source/time metadata, per-tenant distribution, refresh, loading/error/unconfigured states and a proposed cancellable GET adapter. Real endpoint access is not assumed or invented.
+- Added detailed setup, ownership, storage/security, recovery, test and integration documentation. README is updated with the actual date as required.
+- Final validation: all 12 new-service behavior tests passed; its independent production build passed; Git whitespace checks passed. Desktop, 390px mobile and 768px tablet browser checks passed without document horizontal overflow or console errors. Verified draft save/reload, search/clear, configuration JSON copy, readiness gating/simulation, manual invitation preparation/copy, recipient edits hiding stale links, username-only Cognito handoff/reload, and live-unconfigured behavior. A temporary local HTTP fixture returned 42 users (19 + 23) in live mode and switching back restored the 20-user demo dataset; this verifies the adapter, not production data. The fixture and test-only Vite process were stopped after verification; the main portal remains on port 5174. No backend edits, schema/API changes, infrastructure actions, main/QA merge or PR.
+- Delivery: implementation commit 7d46325 was pushed and verified on origin/features/p_admin_portal after original-repository write access became available. The old UI checkpoint a268d41 was independently pushed/verified on the existing private handoff branch. Detailed README/contract documentation and current dependencies are included. No teammate message or Jira update was sent automatically.

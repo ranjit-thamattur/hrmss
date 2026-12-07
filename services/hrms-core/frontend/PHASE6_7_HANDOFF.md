@@ -1,5 +1,7 @@
 # Phase 6–7 tenant frontend handoff
 
+> **Current entry flow — 2026-12-07:** The old 5173 platform console is removed on `codex/admin-tenant-demo-handoff`. Begin at the independent admin portal on 5174 and choose Open workspace for a Ready demo tenant. [Current bridge guide](../../peak/admin-frontend/docs/DEMO_WORKSPACE_HANDOFF.md) supersedes older client-list/group-launch/invitation navigation below. Earlier ZIPs and feature branches are unchanged; backend integration and S3 Publish remain pending.
+
 Updated: **2026-12-07 (Asia/Kolkata)**. Owner: Niraj. Branch: `codex/company-setup-hierarchy-employees`.
 
 **FRONTEND ONLY. These changes do not call backend APIs, create a client deployment, provision users, send Cognito invitations or write to a database. Aryaman/backend integration work is still required.**
