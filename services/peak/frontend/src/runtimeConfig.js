@@ -5,3 +5,5 @@ const value = (runtimeValue, buildValue) => (typeof runtimeValue === 'string' &&
 
 export const tenantPreviewUrl = value(runtime.tenantPreviewUrl, import.meta.env.VITE_TENANT_PREVIEW_URL);
 export const portalMetricsUrl = value(runtime.portalMetricsUrl, import.meta.env.VITE_PORTAL_METRICS_URL);
+// Where to ask for a pre-signed S3 upload when a configuration is saved. Empty (local dev) = save in this browser only.
+export const configUploadUrl = value(runtime.configUploadUrl, import.meta.env.VITE_CONFIG_UPLOAD_URL);

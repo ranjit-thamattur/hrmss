@@ -22,6 +22,9 @@ export function portalSettings(tenantPreviewUrl = '', portalMetricsUrl = ''): Po
   return settings;
 }
 
-export function configJs(settings: PortalSettings): string {
-  return `window.__PEAK_CONFIG__ = ${JSON.stringify(settings)};\n`;
+/** Same-origin path CloudFront routes to the upload API; written into config.js by the stack. */
+export const CONFIG_UPLOAD_PATH = '/api/configuration-uploads';
+
+export function configJs(settings: PortalSettings, extra: { configUploadUrl?: string } = {}): string {
+  return `window.__PEAK_CONFIG__ = ${JSON.stringify({ ...settings, ...extra })};\n`;
 }

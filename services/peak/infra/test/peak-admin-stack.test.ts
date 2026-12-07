@@ -83,3 +83,37 @@ test('config.js only accepts public http(s) URLs', () => {
 test('missing frontend build stops synth with a clear message', () => {
   assert.throws(() => new PeakAdminStack(new App(), 'NoBuild', { stage: 'test', distDir: '/nonexistent', settings: portalSettings() }), /npm run build:web/);
 });
+
+test('configuration bucket is private and versioned; the function may only PutObject under configurations/', () => {
+  const t = synth();
+  t.resourceCountIs('AWS::S3::Bucket', 2);
+  t.hasResourceProperties('AWS::S3::Bucket', {
+    VersioningConfiguration: { Status: 'Enabled' },
+    CorsConfiguration: { CorsRules: [Match.objectLike({ AllowedMethods: ['POST'] })] },
+    PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true },
+  });
+  const policies = Object.values(t.findResources('AWS::IAM::Policy')).filter(p => JSON.stringify(p).includes('configurations/*'));
+  assert.equal(policies.length, 1);
+  const statements = (policies[0] as any).Properties.PolicyDocument.Statement;
+  const actions = statements.flatMap((s: any) => [s.Action].flat());
+  assert.ok(actions.every((a: string) => a.startsWith('s3:PutObject') || a.startsWith('s3:Abort')), `unexpected actions: ${actions}`);
+});
+
+test('upload API is throttled and reached through CloudFront /api/* without caching', () => {
+  const t = synth();
+  t.hasResourceProperties('AWS::ApiGatewayV2::Route', { RouteKey: 'POST /api/configuration-uploads' });
+  t.hasResourceProperties('AWS::ApiGatewayV2::Stage', {
+    StageName: '$default',
+    DefaultRouteSettings: { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
+  });
+  t.hasResourceProperties('AWS::CloudFront::Distribution', {
+    DistributionConfig: Match.objectLike({
+      CacheBehaviors: [Match.objectLike({ PathPattern: '/api/*', ViewerProtocolPolicy: 'https-only', CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad' })],
+    }),
+  });
+  t.hasResourceProperties('AWS::Lambda::Function', { Runtime: 'nodejs22.x', Environment: { Variables: { CONFIG_BUCKET: Match.anyValue() } } });
+});
+
+test('config.js tells the portal where to ask for upload URLs', () => {
+  assert.match(configJs(portalSettings(), { configUploadUrl: '/api/configuration-uploads' }), /"configUploadUrl":"\/api\/configuration-uploads"/);
+});

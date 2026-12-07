@@ -60,11 +60,17 @@ Decisions required: whether totalUsers includes disabled/deleted accounts, what 
 
 Authentication is not provided by this frontend delivery. Same-origin authenticated cookie handling or an approved token-aware fetch layer must be wired by Aryaman. Cross-origin CORS/credentials/headers need an explicit contract. Do not put bearer tokens in the URL or a VITE_* variable. Errors 401/403 remain sign-in/permission errors, never successful counts.
 
-## S3 upload — phase 5 dependency
+## S3 upload — implemented 2026-12-07 (pre-signed POST)
 
-The existing configuration formatter returns `peak-hrms.group-onboarding-preview`, schemaVersion 1, six sections, timestamp, frontend-mock mode and backendConnected false. **Renjith must confirm whether this exact preview JSON is accepted or provide the production configuration schema/mapping.** Sample `.peakhr.app` strings are preview slugs, not reserved DNS or provisioned URLs.
+Saving a group configuration (draft or ready) saves it in the browser and, when the environment has `configUploadUrl` in `config.js` (deployed stages do; local dev does not), uploads the same `peak-hrms.group-onboarding-preview` JSON (schemaVersion 1) to Peak's private S3 bucket. Code: `src/configurationUpload.js`; infrastructure: `../infra` (see its README).
 
-Before implementing publish, confirm signed HTTP method (PUT or POST), required headers/content type or form fields, object key/version strategy, URL expiry/refresh, permitted browser origins/CORS, upload result, pipeline trigger and readiness/failure notification. Upload success is only configuration receipt, not proof of completed deployment. No signed URL is hard-coded or stored in demo localStorage.
+1. `POST /api/configuration-uploads` (same origin), body `{"groupId": "<id>"}`. `groupId` is 8-64 letters, digits or dashes (UUIDs and `draft-<number>`).
+2. Response `200`: `{ "method": "POST", "url": "https://<bucket>.s3.amazonaws.com/", "fields": { ... }, "key": "configurations/<groupId>/configuration.json", "expiresAt": "<ISO>", "maxBytes": 262144 }`. Errors: `400` bad body/groupId, `413` request too large, `429` throttled, `500` not configured, each with `{ "error": "..." }`.
+3. The browser sends `multipart/form-data` to `url`: every `fields` entry, then `file` (the JSON, `application/json`) last. S3 answers `204`.
+
+S3 enforces the signed key, content type, size (2 bytes to 256 KB) and 5-minute expiry. Each save overwrites the same key; the bucket is versioned, so earlier saves remain as versions. No signed URL is stored in localStorage. Upload success only means the configuration was received, not that anything was deployed; a pipeline trigger and readiness notification are still to be agreed.
+
+**Not yet secured:** the portal and this endpoint have no sign-in. The API is throttled, and the Lambda can only write under `configurations/`, but anyone with the URL can upload. Cognito (or another authorizer) must be added before real client data is saved. The JSON includes the primary admin's name and email.
 
 ## Frontend/backend scope and future phases
 
