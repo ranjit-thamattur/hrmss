@@ -5,8 +5,8 @@ import { DEMO_PROTOCOL, demoLaunchFromHash, demoLaunchUrl, demoUrl, matchesDemoM
 
 const tenant = { id: 'meridian', name: 'Meridian Healthcare', code: 'MRD', appName: 'Meridian People', accent: '#386d88', modules: ['People', 'Reports'], entities: [{ name: 'Meridian Company', code: 'MC' }], admin: 'Demo Admin', email: 'demo@example.test' };
 
-test('portal and tenant protocol copies remain identical and deploy independently', { skip: !existsSync(new URL('../../../peak/admin-frontend/src/demoWorkspaceProtocol.js', import.meta.url)) }, () => {
-  assert.equal(readFileSync(new URL('../src/demoWorkspaceProtocol.js', import.meta.url), 'utf8'), readFileSync(new URL('../../../peak/admin-frontend/src/demoWorkspaceProtocol.js', import.meta.url), 'utf8'));
+test('portal and tenant protocol copies remain identical and deploy independently', { skip: !existsSync(new URL('../../../peak/frontend/src/demoWorkspaceProtocol.js', import.meta.url)) }, () => {
+  assert.equal(readFileSync(new URL('../src/demoWorkspaceProtocol.js', import.meta.url), 'utf8'), readFileSync(new URL('../../../peak/frontend/src/demoWorkspaceProtocol.js', import.meta.url), 'utf8'));
 });
 
 test('handoff keeps only display configuration, never auth or workspace/employee data', () => {

@@ -8,7 +8,7 @@ Updated **2026-12-07**, Asia/Kolkata. Integration branch: `codex/admin-tenant-de
 
 | Service | Folder | Local URL | Responsibility |
 | --- | --- | --- | --- |
-| Peak admin | `services/peak/admin-frontend` | `http://127.0.0.1:5174/` | Client configuration, deployment-status simulation, invitations and platform metrics previews |
+| Peak admin | `services/peak/frontend` | `http://127.0.0.1:5174/` | Client configuration, deployment-status simulation, invitations and platform metrics previews |
 | Tenant HRMS | `services/hrms-core/frontend` | `http://127.0.0.1:5173/` | Selected group's branded role login, ten-step company setup and HR modules |
 
 The integration branch contains both independent frontend packages so two terminals can run them without switching branches. It starts from tenant phase 6–7 commit `8a93a2b` and restores only the admin frontend from `features/p_admin_portal` (`6fad7e6`). Neither earlier feature branch is rewritten. No backend folders, Docker configuration, database/schema or API implementations are copied/modified; no main/QA merge or PR is included.
@@ -20,7 +20,7 @@ The legacy tenant `PlatformConsole.jsx` is removed. Port 5173 never mounts a pla
 Terminal 1:
 
 ```powershell
-cd D:\Apps\HRMS\services\peak\admin-frontend
+cd D:\Apps\HRMS\services\peak\frontend
 npm.cmd ci
 npm.cmd run dev
 ```

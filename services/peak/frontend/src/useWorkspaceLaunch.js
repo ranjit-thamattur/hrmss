@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { DEFAULT_TENANT_URL, DEMO_PROTOCOL, demoLaunchUrl, demoUrl, matchesDemoMessage, projectDemoTenant } from './demoWorkspaceProtocol.js';
+import { tenantPreviewUrl } from './runtimeConfig.js';
 
-const tenantBase = import.meta.env.VITE_TENANT_PREVIEW_URL || DEFAULT_TENANT_URL;
+const tenantBase = tenantPreviewUrl || DEFAULT_TENANT_URL;
 
 export function useWorkspaceLaunch(notify) {
   const pending = useRef(new Map());

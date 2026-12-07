@@ -1,0 +1,93 @@
+name: Deploy Peak Admin Portal
+
+# Deploys services/peak (S3 + CloudFront via CDK) to Peak's AWS account 543187302175. Never deploys client (hrms-core) code.
+#   - Push to the qa branch that changes services/peak → deploys stage qa automatically.
+#   - Actions → "Deploy Peak Admin Portal" → Run workflow → qa or prod (prod only this way).
+# URLs come from the form, else from the environment's variables PEAK_TENANT_PREVIEW_URL / PEAK_PORTAL_METRICS_URL
+# (Settings → Environments → peak-qa / peak-prod → Environment variables).
+on:
+  push:
+    branches: [qa]
+    paths:
+      - 'services/peak/**'
+      - '.github/workflows/deploy-peak-admin.yml'
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Environment (stack PeakAdminPortal-<stage>)
+        type: choice
+        options: [qa, prod]
+        default: qa
+      tenant_preview_url:
+        description: Tenant HRMS app URL opened by "Open workspace" (empty = environment variable)
+        type: string
+        required: false
+        default: ''
+      portal_metrics_url:
+        description: Live metrics endpoint (empty = environment variable, or not configured)
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# One deploy per stage at a time.
+concurrency:
+  group: deploy-peak-admin-${{ github.event_name == 'push' && 'qa' || inputs.stage }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # GitHub environment per stage: add required reviewers to peak-prod to approve prod deploys.
+    environment: peak-${{ github.event_name == 'push' && 'qa' || inputs.stage }}
+    defaults:
+      run:
+        working-directory: services/peak/infra
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install Node.js (for CDK and the portal build)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            services/peak/infra/package-lock.json
+            services/peak/frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Test infrastructure
+        run: npm run typecheck && npm test
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Check AWS account
+        run: |
+          account="$(aws sts get-caller-identity --query Account --output text)"
+          if [ "$account" != "543187302175" ]; then
+            echo "::error::These credentials are for account $account, not Peak's account 543187302175."
+            exit 1
+          fi
+
+      # Inputs go through env variables, never straight into the script, so they cannot inject shell commands.
+      # npm run deploy tests and builds the portal (services/peak/frontend) first, then runs cdk deploy.
+      - name: CDK Deploy
+        env:
+          STAGE: ${{ github.event_name == 'push' && 'qa' || inputs.stage }}
+          TENANT_PREVIEW_URL: ${{ inputs.tenant_preview_url || vars.PEAK_TENANT_PREVIEW_URL }}
+          PORTAL_METRICS_URL: ${{ inputs.portal_metrics_url || vars.PEAK_PORTAL_METRICS_URL }}
+        run: |
+          npm run deploy -- --require-approval never \
+            -c "stage=$STAGE" \
+            -c "tenantPreviewUrl=$TENANT_PREVIEW_URL" \
+            -c "portalMetricsUrl=$PORTAL_METRICS_URL"

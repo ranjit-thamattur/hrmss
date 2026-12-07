@@ -44,7 +44,7 @@ Requires **Node 22.12+** and npm. Locked versions currently include React 19.3.1
 Windows PowerShell / VS Code terminal:
 
 ```powershell
-cd D:\Apps\HRMS\services\peak\admin-frontend
+cd D:\Apps\HRMS\services\peak\frontend
 npm.cmd ci
 npm.cmd run dev
 ```
@@ -67,6 +67,12 @@ npm.cmd run preview
 Preview serves the production bundle on **http://127.0.0.1:4174/**. The build uses a relative asset base. Renjith must still configure S3/CloudFront, cache/error handling, HTTPS and the intended domain; no hosting resources are created by the build.
 
 Manrope is loaded from Google Fonts, with Arial/system fallback if the font network request is unavailable. White/warm-grey surfaces, ink text and subtle sage accents reuse the existing design direction. Responsive navigation, mobile table cards, keyboard focus and reduced-motion styles are included.
+
+## Deploy (S3 + CloudFront)
+
+The portal is hosted on S3 + CloudFront in Peak's own AWS account (543187302175), set up by the CDK app in [`../infra`](../infra/README.md). `npm run deploy` there tests and builds this app, then uploads it.
+
+Settings are not baked into the build. The page loads `./config.js` (`window.__PEAK_CONFIG__`) before the app; the CDK deploy writes that file per environment from its `tenantPreviewUrl` and `portalMetricsUrl` context, so one build serves every stage. In `npm run dev`, `public/config.js` is empty and the `VITE_*` values from `.env` apply instead (see `src/runtimeConfig.js`). These are public URLs only: never put credentials, tokens or keys in them, because every browser can read them.
 
 ## Screen flow and business boundaries
 

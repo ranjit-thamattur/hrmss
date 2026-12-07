@@ -5,6 +5,7 @@ import { Brand, Button, Field, Modal, Status } from './components.jsx';
 import { GroupWizard } from './GroupWizard.jsx';
 import { InvitationPage, InvitePreview } from './InvitationPage.jsx';
 import { MetricsPanel } from './MetricsPanel.jsx';
+import { portalMetricsUrl } from './runtimeConfig.js';
 import { canInvite, configurationSnapshot, DEPLOYMENT_STATES, invitationIdFromHash, loadPortal, prepareInvitation, saveConfiguration, savePortal } from './portalModel.js';
 
 const tabs = [['overview', 'Overview', LayoutDashboard], ['tenants', 'Tenant workspaces', Building2], ['invitations', 'Admin invitations', Mail], ['integrations', 'Integration readiness', Settings2]];
@@ -86,7 +87,7 @@ function TenantDetails({ tenant, onClose, onConfigure, onInvite, onStatus, onDep
 }
 
 function IntegrationReadiness({ onBack }) {
-  const configured = !!import.meta.env.VITE_PORTAL_METRICS_URL;
+  const configured = !!portalMetricsUrl;
   const rows = [
     ['Cognito invitation delivery', 'Renjith / Aryaman', 'Pending contract', 'Tenant pool mapping, authorized invite action, first-admin claims and Cognito email template. No separate email service is needed.'],
     ['Live cross-tenant KPIs', 'Renjith / Aryaman', configured ? 'Endpoint configured' : 'Pending data source', 'An authorized aggregate endpoint for login-user counts across tenant pools. Configure VITE_PORTAL_METRICS_URL only after agreeing its response and authentication.'],

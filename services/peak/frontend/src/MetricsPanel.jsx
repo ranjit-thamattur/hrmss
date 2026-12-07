@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Building2, CheckCircle2, Mail, RefreshCw, Users } from 'lucide-react';
 import { Button } from './components.jsx';
 import { demoMetrics, fetchMetrics } from './metrics.js';
+import { portalMetricsUrl } from './runtimeConfig.js';
 
 export function MetricsPanel({ tenants, invitations, onViewTenants, onDependencies }) {
   const [mode, setMode] = useState('demo');
@@ -9,7 +10,7 @@ export function MetricsPanel({ tenants, invitations, onViewTenants, onDependenci
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
-  const endpoint = import.meta.env.VITE_PORTAL_METRICS_URL || '';
+  const endpoint = portalMetricsUrl;
   useEffect(() => {
     const controller = new AbortController();
     setError(''); setData(null); setStatus('loading');

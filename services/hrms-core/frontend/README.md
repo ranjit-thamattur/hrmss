@@ -4,14 +4,14 @@ Updated **2026-12-07** (Asia/Kolkata). Active integration branch: **codex/admin-
 
 **Frontend only: no backend APIs, authentication, first-run, invitation delivery, S3 Publish, database or Docker changes. No main/QA merge or PR.**
 
-Port **5173 is the tenant HRMS app**. The old platform console is removed. Port **5174 is the only Peak admin portal**, in the independent services/peak/admin-frontend package. This integration branch includes both services; the earlier codex/company-setup-hierarchy-employees and features/p_admin_portal branches remain preserved.
+Port **5173 is the tenant HRMS app**. The old platform console is removed. Port **5174 is the only Peak admin portal**, in the independent services/peak/frontend package. This integration branch includes both services; the earlier codex/company-setup-hierarchy-employees and features/p_admin_portal branches remain preserved.
 
 ## Run and demonstrate
 
 Run the admin app in one terminal:
 
 ```powershell
-cd D:\Apps\HRMS\services\peak\admin-frontend
+cd D:\Apps\HRMS\services\peak\frontend
 npm.cmd ci
 npm.cmd run dev
 ```
@@ -28,7 +28,7 @@ Start at **http://127.0.0.1:5174/** → Tenant workspaces → **Open workspace**
 
 Opening **http://127.0.0.1:5173/** directly shows Hotel Vivek's sample tenant login. It no longer shows a client list or six-step onboarding. Client screens contain no navigation to Peak admin. Switch role / sign out returns to the selected tenant’s own role picker. Platform operators keep their separate 5174 tab open. The actual sample Hotel Vivek retains its legacy screens and saved setup; other tenant IDs use their own empty setup/operational records.
 
-See the [demo bridge handoff](../../peak/admin-frontend/docs/DEMO_WORKSPACE_HANDOFF.md) for public URL settings, exact message checks, data lifetimes, error recovery, files and integration boundaries. Defaults require no environment file. For different URLs, configure VITE_ADMIN_PORTAL_URL here and VITE_TENANT_PREVIEW_URL in the admin app; use the exact same hostname/ports in the browser. The Vite config retains its existing /api proxy, but these preview flows make no backend API calls.
+See the [demo bridge handoff](../../peak/frontend/docs/DEMO_WORKSPACE_HANDOFF.md) for public URL settings, exact message checks, data lifetimes, error recovery, files and integration boundaries. Defaults require no environment file. For different URLs, configure VITE_ADMIN_PORTAL_URL here and VITE_TENANT_PREVIEW_URL in the admin app; use the exact same hostname/ports in the browser. The Vite config retains its existing /api proxy, but these preview flows make no backend API calls.
 
 ## Company setup and employee onboarding
 
