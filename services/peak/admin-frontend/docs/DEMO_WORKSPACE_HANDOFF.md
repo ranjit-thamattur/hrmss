@@ -42,7 +42,7 @@ Use the same hostname everywhere. `localhost` and `127.0.0.1` are different orig
 3. A new tenant tab opens on 5173 with the selected group's name, application name, accent, embedded logo, navigation/density, configured companies and enabled modules. Choose one of the four existing role previews.
 4. A newly configured group is initially **Not provisioned**. The Open workspace action is disabled until its **local demo** status becomes Ready. For testing, use **View tenant → Demo controls · simulate readiness → Ready**. This does not create infrastructure or verify AWS readiness.
 5. New groups use their own configured companies, fresh company setup and empty employee/module data. Portal sample login-user counts do not seed employee records. The known `hotel-vivek` sample retains the legacy Hotel Vivek dataset/setup separately.
-6. **Switch role / sign out** returns to that group's role picker. It does not become a platform console. **Back to Peak admin** navigates to 5174 and opens that tenant's details. New-group **Customize workspace** also returns to its admin details for configuration editing.
+6. **Switch role / sign out** returns to that group’s own branded role picker. Login, workspace and recovery screens expose no Back to Peak admin action. Client-side Customize workspace and module-configuration redirects are removed; disabled modules remain unavailable. Platform operators use their original 5174 tab for configuration and other clients. Company setup remains inside the client workspace.
 7. Reopen from 5174 after configuration edits to receive the latest saved portal configuration. An already-open workspace is a detached snapshot; it is not a live data sync.
 
 ## Bridge implementation and boundaries
@@ -68,6 +68,6 @@ There is no shared localStorage across ports. The message bridge explicitly tran
 
 ## Validation
 
-Current results are recorded in both service READMEs. Unit tests cover identical protocol copies, payload exclusion, malformed URLs/identity, duplicate company codes and rejecting wrong origins/windows/nonces/tenants. Browser testing covers actual new-tab transfer, selected branding, fresh company setup, reload, role switching, return to admin and direct 5173 landing.
+Current results are recorded in both service READMEs. Unit tests cover identical protocol copies, payload exclusion, malformed URLs/identity, duplicate company codes and rejecting wrong origins/windows/nonces/tenants. Browser testing covers actual new-tab transfer, selected branding, fresh company setup, reload, client-local role switching/sign-out, absence of platform navigation and direct 5173 landing. Earlier return-to-admin behavior is retired.
 
 Production must replace this demo bridge with deployment-owned tenant URLs, Cognito sign-in/claims and API-backed tenant resolution/permissions. S3 Publish and first-run integration are unchanged and still pending their agreed owners/contracts.

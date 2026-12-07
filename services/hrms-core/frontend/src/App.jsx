@@ -12,7 +12,7 @@ import { TenantOnboarding, loadHotelSetup } from './TenantOnboarding.jsx';
 import { PeakBrainWorkspace, starterConversations } from './PeakBrain.jsx';
 import { hotelClient } from './tenantPreviewDefaults.js';
 import { GroupWorkspace } from './GroupWorkspace.jsx';
-import { portalUrl, useDemoWorkspace } from './useDemoWorkspace.js';
+import { useDemoWorkspace } from './useDemoWorkspace.js';
 import { TenantLogin } from './TenantLogin.jsx';
 
 const screenDescriptions = {
@@ -43,7 +43,7 @@ function Avatar({ initials, large = false }) {
   return <span className={`avatar ${large ? 'avatar--large' : ''}`}>{initials}</span>;
 }
 
-function AppShell({ page, setPage, children, chatActive, recentChats, onOpenChat, onPlatform, onAddEmployee, canAddEmployee, client, onSignOut }) {
+function AppShell({ page, setPage, children, chatActive, recentChats, onOpenChat, onAddEmployee, canAddEmployee, client, onSignOut }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [page, chatActive]);
@@ -54,7 +54,6 @@ function AppShell({ page, setPage, children, chatActive, recentChats, onOpenChat
     <div className="app-shell" style={{ '--accent': client.accent }}>
       <aside className={`sidebar ${menuOpen ? 'sidebar--open' : ''}`}>
         <div className="brand"><span className="brand__mark"><Command size={19} /></span><span><strong>{client.appName}</strong><small>{client.name}</small></span></div>
-        <button className="platform-entry" onClick={onPlatform}><Building2 size={14} />Back to Peak admin<ChevronRight size={13} /></button>
         <button className="platform-entry" onClick={onSignOut}>Switch role / sign out</button><section className="brain-nav" aria-label="Peak Brain conversations">
           <button className={`brain-nav__new ${chatActive ? 'active' : ''}`} onClick={() => onOpenChat(null)}><MessageSquarePlus size={17} /><span>New chat</span></button>
           <p>Recent chats</p>
@@ -149,7 +148,7 @@ function SetupPage() {
   return <div className="setup-grid">{groups.map(([title, desc, Icon, count], i) => <button className="panel setup-card" key={title}><span className={`setup-card__icon setup-card__icon--${i + 1}`}><Icon size={21} /></span><div><h2>{title}</h2><p>{desc}</p><small>{count}</small></div><ChevronRight size={18} /></button>)}</div>;
 }
 
-function HotelWorkspace({ client, session, onPlatform, onSignOut }) {
+function HotelWorkspace({ client, session, onSignOut }) {
   const [hotelSetup, setHotelSetup] = useState(loadHotelSetup);
   const [addingEmployee, setAddingEmployee] = useState(false);
   const hotelRole = session.role;
@@ -179,7 +178,7 @@ function HotelWorkspace({ client, session, onPlatform, onSignOut }) {
   if (chat.open) content = <PeakBrainWorkspace conversation={conversations.find((item) => item.id === chat.id)} onSave={saveConversation} onNavigate={navigate} />;
 
   const visibleChats = conversations.map((item) => ({ ...item, current: chat.open && item.id === chat.id }));
-  return <>{addingEmployee && <SingleEmployeeDialog setup={hotelSetup} reservedCodes={employees.map(person => person.code)} onSave={setHotelSetup} onClose={() => setAddingEmployee(false)} />}<AppShell client={client} onSignOut={onSignOut} onAddEmployee={() => setAddingEmployee(true)} canAddEmployee={hotelRole === 'hr'} page={page} setPage={navigate} chatActive={chat.open} recentChats={visibleChats} onOpenChat={openChat} onPlatform={onPlatform}>{content}</AppShell></>;
+  return <>{addingEmployee && <SingleEmployeeDialog setup={hotelSetup} reservedCodes={employees.map(person => person.code)} onSave={setHotelSetup} onClose={() => setAddingEmployee(false)} />}<AppShell client={client} onSignOut={onSignOut} onAddEmployee={() => setAddingEmployee(true)} canAddEmployee={hotelRole === 'hr'} page={page} setPage={navigate} chatActive={chat.open} recentChats={visibleChats} onOpenChat={openChat}>{content}</AppShell></>;
 }
 
 function TenantApp() {
@@ -187,14 +186,10 @@ function TenantApp() {
   const [updatedClient, setUpdatedClient] = useState(null);
   const [session, setSession] = useState(null);
   const client = updatedClient || handoff.client || hotelClient;
-  const backToPortal = () => {
-    const url = new URL(portalUrl); url.hash = new URLSearchParams({ tenant: client.id }).toString();
-    window.location.assign(url.href);
-  };
-  if (handoff.loading || (!handoff.client && handoff.error)) return <main className="tenant-entry-status"><Building2 size={30} /><h1>{handoff.loading ? 'Opening your workspace…' : 'Workspace could not be opened'}</h1><p>{handoff.error || 'Receiving the selected group’s demo configuration from Peak admin.'}</p>{!handoff.loading && <><button className="button" onClick={handoff.retry}>Retry handoff</button><a className="button button--primary" href={portalUrl}>Back to Peak admin</a></>}</main>;
-  if (!session) return <>{handoff.error && <p role="status">{handoff.error}</p>}<TenantLogin client={client} onBack={backToPortal} onContinue={setSession} /></>;
-  if (client.id === 'hotel-vivek') return <HotelWorkspace key={client.id + session.role} client={client} session={session} onPlatform={backToPortal} onSignOut={() => setSession(null)} />;
-  return <GroupWorkspace key={client.id + session.role} client={client} onBack={backToPortal} onConfigure={backToPortal} onUpdate={setUpdatedClient} session={session} onSignOut={() => setSession(null)} />;
+  if (handoff.loading || (!handoff.client && handoff.error)) return <main className="tenant-entry-status"><Building2 size={30} /><h1>{handoff.loading ? 'Opening your workspace…' : 'Workspace could not be opened'}</h1><p>{handoff.error || 'Loading this workspace’s demo configuration.'}</p>{!handoff.loading && <><button className="button" onClick={handoff.retry}>Retry handoff</button></>}</main>;
+  if (!session) return <>{handoff.error && <p role="status">{handoff.error}</p>}<TenantLogin client={client} onContinue={setSession} /></>;
+  if (client.id === 'hotel-vivek') return <HotelWorkspace key={client.id + session.role} client={client} session={session} onSignOut={() => setSession(null)} />;
+  return <GroupWorkspace key={client.id + session.role} client={client} onUpdate={setUpdatedClient} session={session} onSignOut={() => setSession(null)} />;
 }
 
 export default function App() {

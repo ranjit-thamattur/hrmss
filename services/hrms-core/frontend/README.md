@@ -26,7 +26,7 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 Start at **http://127.0.0.1:5174/** → Tenant workspaces → **Open workspace** on a Ready demo tenant. The new 5173 tab receives that group's configuration and shows its branded four-role login. HR Manager opens company setup and employee screens. Newly configured groups need a local simulated Ready deployment status before Open workspace is enabled; View tenant → Demo controls provides that status simulation. It does not provision AWS resources.
 
-Opening **http://127.0.0.1:5173/** directly shows Hotel Vivek's sample tenant login. It no longer shows a client list or six-step onboarding. Back to Peak admin navigates to 5174; Switch role / sign out stays in the selected tenant. The actual sample Hotel Vivek retains its legacy screens and saved setup; other tenant IDs use their own empty setup/operational records.
+Opening **http://127.0.0.1:5173/** directly shows Hotel Vivek's sample tenant login. It no longer shows a client list or six-step onboarding. Client screens contain no navigation to Peak admin. Switch role / sign out returns to the selected tenant’s own role picker. Platform operators keep their separate 5174 tab open. The actual sample Hotel Vivek retains its legacy screens and saved setup; other tenant IDs use their own empty setup/operational records.
 
 See the [demo bridge handoff](../../peak/admin-frontend/docs/DEMO_WORKSPACE_HANDOFF.md) for public URL settings, exact message checks, data lifetimes, error recovery, files and integration boundaries. Defaults require no environment file. For different URLs, configure VITE_ADMIN_PORTAL_URL here and VITE_TENANT_PREVIEW_URL in the admin app; use the exact same hostname/ports in the browser. The Vite config retains its existing /api proxy, but these preview flows make no backend API calls.
 
@@ -64,6 +64,15 @@ The generator reads backend Git objects at `5b947926723c150c0285fe4d0c61c1dad488
 The separate frontend-alignment companion embeds its data and SVG renderer, so its diagrams and filters do not need a runtime CDN. Google Fonts is optional; system fonts are used when unavailable. The original-format update preserves the source file's Mermaid CDN and font imports instead. Both references separate deployed client configuration, nested legal entities and frontend-only module collections, and mark effective-date/reason forms, history views and consistent sensitive-value masking as pending Jira work.
 
 ## Change log
+
+### 2026-12-07 — Keep all client navigation inside its workspace
+
+- Removed Back to Peak admin from TenantLogin.jsx, the Hotel Vivek AppShell in App.jsx, GroupWorkspace.jsx and the handoff recovery screen. Removed the related onBack/onPlatform callbacks and cross-origin navigation function, rather than hiding buttons with CSS.
+- Removed the new-group Customize workspace shortcut and module configuration redirect because they also led clients to the platform admin portal. Disabled modules now show a disabled Not enabled action; company setup remains available inside the client workspace.
+- Switch role / sign out continues to clear only the preview role session and show the same client's branded login. Selected branding and in-memory new-group setup remain in that tab. The portal URL is retained privately in useDemoWorkspace.js only for validating the inbound demo message origin; it is not a client navigation destination.
+- Updated this README, the root README, the admin README and DEMO_WORKSPACE_HANDOFF.md to document the one-way operator launch and client-only navigation. Platform operators use their original 5174 tab. The 5174 Open workspace handoff remains available.
+- Validation: 34 existing tenant tests passed. The production build passed. Browser checks verified Hotel Vivek and Meridian login/workspaces expose no Peak admin links, Meridian exposes no Customize workspace control, disabled modules stay disabled, and sign-out returns to the same branded client login. The 5174 Open workspace handoff still worked. No new tests were added for this navigation-only UI removal.
+- Frontend only on codex/admin-tenant-demo-handoff. No backend/API/auth/storage contract changes, no main/QA merge or PR; AGENTS.md unchanged.
 
 ### 2026-12-07 — Remove duplicate admin console and connect the standalone portal
 

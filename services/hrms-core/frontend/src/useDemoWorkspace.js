@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_PORTAL_URL, DEMO_PROTOCOL, demoLaunchFromHash, demoUrl, matchesDemoMessage, projectDemoTenant } from './demoWorkspaceProtocol.js';
 
-export const portalUrl = demoUrl(import.meta.env.VITE_ADMIN_PORTAL_URL, DEFAULT_PORTAL_URL).href;
+const portalUrl = demoUrl(import.meta.env.VITE_ADMIN_PORTAL_URL, DEFAULT_PORTAL_URL).href;
 const storageKey = 'peak-tenant-demo-handoff-v1';
 
 export function useDemoWorkspace() {

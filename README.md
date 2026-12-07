@@ -9,7 +9,7 @@ Updated **2026-12-07** (Asia/Kolkata). Integration feature branch: **codex/admin
 
 Run npm ci and npm run dev in each service folder, in separate terminals. For the tenant service, use npm run dev -- --host 127.0.0.1 --port 5173 --strictPort to keep the bridge on its documented port. Node 22.12+ is required by the existing locked tooling.
 
-Begin at **5174 → Tenant workspaces → Open workspace** on a Ready demo tenant. The selected group's configuration is handed to a new 5173 tab, which shows its branded role picker and own company setup/module data. Direct 5173 opens Hotel Vivek's sample tenant login. The duplicate 5173 admin console is removed. Back to Peak admin returns to 5174.
+Begin at **5174 → Tenant workspaces → Open workspace** on a Ready demo tenant. The selected group's configuration is handed to a new 5173 tab, which shows its branded role picker and own company setup/module data. Direct 5173 opens Hotel Vivek's sample tenant login. The duplicate 5173 admin console is removed. Client login/workspace/recovery screens have no navigation back to Peak admin. Sign-out stays inside the selected client; platform operators keep their original 5174 tab open.
 
 - [Demo startup, protocol, persistence, error recovery and dependencies](services/peak/admin-frontend/docs/DEMO_WORKSPACE_HANDOFF.md)
 - [Admin README and dated change log](services/peak/admin-frontend/README.md)

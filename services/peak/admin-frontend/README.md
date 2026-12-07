@@ -8,7 +8,7 @@ Updated: **2026-12-07** (Asia/Kolkata).
 
 Current integration branch: **codex/admin-tenant-demo-handoff**. It includes both independent frontend packages, preserving the earlier features/p_admin_portal and codex/company-setup-hierarchy-employees branches. Start this service on **5174** and services/hrms-core/frontend on **5173** in separate terminals; no branch switching is needed on this integration branch.
 
-**5174 is the only admin portal.** Open workspace on a Ready demo tenant now launches the separate 5173 app with that selected group's branding and configured companies/modules. Its role picker opens company setup and HR screens with the group's own data. New groups start with fresh setup/employee/module records; the Hotel Vivek sample retains its separate sample setup. No tenant HRMS screens are embedded in this portal.
+**5174 is the only admin portal.** Open workspace on a Ready demo tenant now launches the separate 5173 app with that selected group's branding and configured companies/modules. Its role picker opens company setup and HR screens with the group's own data. Client screens have no links back to Peak admin; operators keep the original 5174 tab open. Client sign-out returns to that client’s branded role picker. New groups start with fresh setup/employee/module records; the Hotel Vivek sample retains its separate sample setup. No tenant HRMS screens are embedded in this portal.
 
 See [Admin → tenant demo handoff](docs/DEMO_WORKSPACE_HANDOFF.md) for the complete startup/demo steps, projected payload, origin/source/request/tenant checks, per-tab cache, recovery behavior, file ownership and production dependencies. VITE_TENANT_PREVIEW_URL defaults to http://127.0.0.1:5173/; the tenant's VITE_ADMIN_PORTAL_URL defaults to this portal on http://127.0.0.1:5174/. Match the exact hostname/port; no secrets belong in these public settings.
 
@@ -191,6 +191,13 @@ N-layer company hierarchy and bulk/single employee onboarding remain **phases 6�
 - These checks do not establish actual email delivery, AWS provisioning, production authentication or live multi-account metrics. No backend smoke test or Docker reset is necessary for this frontend-only change and none was performed.
 
 ## Change log
+
+### 2026-12-07 — Remove platform navigation from client-facing screens
+
+- The tenant frontend no longer exposes Back to Peak admin on login, workspace or handoff recovery screens. Removed the Customize workspace/module-configuration redirects as well, so a client-side action cannot take users to this platform portal.
+- The portal's existing Ready-gated Open workspace action remains the operator entry point. Keep this original portal tab open while reviewing a client. Client sign-out returns to its own branded role picker, not this app.
+- Updated the tenant/root READMEs and docs/DEMO_WORKSPACE_HANDOFF.md. This service's application source is unchanged by this follow-up; only its documentation changed. Tenant verification results are recorded in its README.
+- Frontend only; backend, provisioning, Cognito integration and phase 5 S3 dependencies remain unchanged. No main/QA merge or PR.
 
 ### 2026-12-07 — Connect Open workspace to the tenant frontend
 
