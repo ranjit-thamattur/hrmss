@@ -1,0 +1,80 @@
+# Peak admin portal integration handoff
+
+Updated: **2026-12-07** (Asia/Kolkata).
+
+**This is a frontend handoff, not an implemented backend contract. No endpoint is added by this service. Default tenant records and invitations are synthetic local previews. Renjith/Aryaman must approve and supply the actual services before real integration is claimed.**
+
+## Lifecycle and responsibility
+
+1. Niraj captures the six-step configuration in the independent Peak portal.
+2. Phase 5 will upload accepted JSON to Peak S3 through Renjith's pre-signed URL. No AWS signing key belongs in browser code.
+3. Renjith's pipeline/CDK provisions the client account resources, config, database and Cognito pool; it provides trusted deployment readiness.
+4. A Peak operator manually invokes the authorized first-admin invitation action after readiness. The integration registers the user in the target tenant pool and Cognito sends its configured invitation. No separate email sender is built here.
+5. The user follows the approved client sign-in URL. Username-first entry hands off to Cognito managed login, including temporary-password change, and returns to the tenant app/company setup.
+6. Aryaman connects the frontend data/actions, authorizer and company setup using the agreed API contracts. Local demo state is never proof of tenant identity, infrastructure readiness or permissions.
+
+## Tenant directory/readiness contract — required, not supplied
+
+The directory needs stable tenant ID/code/name, displayed branding, primary-admin contact, configuration status/version, trusted deployment state, real tenant/login URL and any invitation delivery summary. The UI currently uses `Not provisioned`, `Provisioning`, `Ready`, `Failed`; map these to the approved server states rather than assuming the preview names are API enums.
+
+List/search/filter/pagination, scope and errors need agreement. A platform operator's ability to view/invite across clients must be authorized server-side. Do not make browser calls directly to arbitrary tenant pools with embedded AWS credentials. The demo-ready selector must not be used in connected production mode.
+
+## First-admin invitation action — required, not supplied
+
+The UI supplies selected tenant ID, full name and work email/username. The backend owns tenant/pool lookup, readiness verification, platform-operator authorization, first-admin role/claims, duplicate-user handling, Cognito invocation, template and delivery/resend outcome. Temporary passwords are generated/delivered by the approved Cognito process; the frontend does not generate, persist or email one.
+
+Confirm the actual request/response method/path with Renjith/Aryaman. No speculative `/api/invites` route or frontend AWS SDK was introduced. Copy-link and email preview must eventually use the approved client sign-in URL and template; current `#invite-preview=<id>` links are same-browser UI demonstrations, not secure invitations.
+
+Expected UI outcomes should distinguish prepared/requested/sent/failed/already-exists when the backend supports them; a successful local preview is never labelled delivered. Define safe errors/retry behavior and resend idempotency before enabling a real send. Cognito expiration/resend settings replace the preview's purely local record; no frontend token-expiry mechanism is implemented here.
+
+## Live metrics — proposed read-only adapter
+
+Configuration: public `VITE_PORTAL_METRICS_URL`, blank by default. Endpoint name is intentionally not assumed. The adapter uses GET, Accept: application/json, credentials: same-origin, cache: no-store and AbortSignal. Relative URLs, HTTPS and local development HTTP endpoints are supported; embedded user/password and insecure nonlocal HTTP are rejected.
+
+Proposed response consumed by `src/metrics.js`:
+
+```json
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-07T06:00:00Z",
+  "counts": {
+    "totalUsers": 20,
+    "totalTenants": 4,
+    "readyTenants": 2,
+    "pendingInvitations": 2
+  },
+  "perTenant": [
+    { "tenantId": "hotel-vivek", "code": "HV", "name": "Hotel Vivek Group", "totalUsers": 8 },
+    { "tenantId": "meridian", "code": "MRD", "name": "Meridian Healthcare", "totalUsers": 12 },
+    { "tenantId": "atlas", "code": "ARC", "name": "Atlas Retail Collective", "totalUsers": 0 },
+    { "tenantId": "northstar", "code": "NSH", "name": "Northstar Hospitality", "totalUsers": 0 }
+  ]
+}
+```
+
+Counts must be nonnegative safe integers; readyTenants cannot exceed totalTenants; tenant IDs in the breakdown must be unique; asOf must be a timestamp. The frontend validates these and rejects malformed data. It does not substitute demo metrics on network/error/live-unconfigured paths.
+
+Decisions required: whether totalUsers includes disabled/deleted accounts, what qualifies as pending, tenant membership, timestamp/cache freshness, whether the breakdown is complete or paginated, and how operator authorization works. The backend must aggregate appropriately across client AWS accounts/pools; employee-record totals are not a substitute. Directory filter changes must not narrow the global KPI totals.
+
+Authentication is not provided by this frontend delivery. Same-origin authenticated cookie handling or an approved token-aware fetch layer must be wired by Aryaman. Cross-origin CORS/credentials/headers need an explicit contract. Do not put bearer tokens in the URL or a VITE_* variable. Errors 401/403 remain sign-in/permission errors, never successful counts.
+
+## S3 upload — phase 5 dependency
+
+The existing configuration formatter returns `peak-hrms.group-onboarding-preview`, schemaVersion 1, six sections, timestamp, frontend-mock mode and backendConnected false. **Renjith must confirm whether this exact preview JSON is accepted or provide the production configuration schema/mapping.** Sample `.peakhr.app` strings are preview slugs, not reserved DNS or provisioned URLs.
+
+Before implementing publish, confirm signed HTTP method (PUT or POST), required headers/content type or form fields, object key/version strategy, URL expiry/refresh, permitted browser origins/CORS, upload result, pipeline trigger and readiness/failure notification. Upload success is only configuration receipt, not proof of completed deployment. No signed URL is hard-coded or stored in demo localStorage.
+
+## Frontend/backend scope and future phases
+
+This service has no import dependency on HRMS-core or Hotel Vivek. The old tenant UI and custom local first-run exercise remain on the preserved frontend feature branch. This portal does not delete their backend endpoints/tables or modify any schema.
+
+N-layer company hierarchy and bulk/single employee onboarding remain later Niraj wireframe phases. Employee HR records and Cognito login users must remain conceptually separate. Company-setup JSON submission belongs to the tenant application/backend integration and is not performed from this Peak portal.
+
+## Review evidence required for connected acceptance
+
+- Platform actor is authenticated and authorized for the selected tenant.
+- Configuration upload succeeds with the agreed schema and has separate upload/provisioning readiness states.
+- Unready tenant invite is refused server-side; a ready tenant receives the actual Cognito invitation exactly as approved.
+- Username/login/password-change callbacks return the user to the correct tenant and permissions are enforced by the API/authorizer.
+- Real KPI response agrees with the defined source counts and scope; rejected requests expose no fallback/sample figures as live data.
+- Renjith/Priyanka review the UI; Aryaman receives precise versioned contracts and handoff notes, especially for 11–21 December.
