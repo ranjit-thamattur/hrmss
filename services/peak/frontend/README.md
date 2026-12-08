@@ -1,8 +1,78 @@
 # Peak admin frontend
 
-Updated: **2026-12-07** (Asia/Kolkata).
+Updated: **2026-12-08** (Asia/Kolkata).
 
 **Niraj’s phases 1–4: independent service and QA-based branch; renovated platform portal; manual first-admin invitation UI; cross-tenant user KPI views. The tenant directory and invitation delivery remain frontend previews. No backend code, database, Cognito pool or infrastructure was changed.**
+
+## Readable S3 tenant folders — frontend preparation (2026-12-08)
+
+**Frontend only. Lambda/backend/infra are untouched. UUID folders will continue until Ranjit implements and deploys the naming change.** The upload request now optionally adds groupCode from steps.groupProfile.code, trimmed/uppercased and validated using the wizard’s existing 2–8 character format. Missing/invalid code metadata is omitted for older snapshots. The tenant ID and exported configuration remain unchanged; the browser still uploads with Lambda’s exact signed fields/key.
+
+Changed **src/configurationUpload.js** and **tests/configuration-upload.test.mjs**. Added [docs/S3_TENANT_FOLDER_HANDOFF.md](docs/S3_TENANT_FOLDER_HANDOFF.md) with the proposed **configurations/<lowercase-code>/<groupId>/configuration.json** contract, exact Lambda edits for Ranjit, legacy fallback, code-change/storage considerations and local/hosted verification steps. Also updated docs/INTEGRATION_CONTRACTS.md to reflect the optional metadata and pending Lambda dependency. Both README files are dated and updated. Validation: all **21 frontend tests**, production build and git diff --check passed. No AWS calls, object migrations or deployments were performed. The user authorized committing and pushing this frontend handoff branch on 2026-12-08.
+
+## Minimal login with Lottie profile icon (2026-12-08)
+
+The admin login opens directly to a simple white screen. A plain profile icon appears above “Welcome back”, with a compact username/password form below on the right. The left panel contains the original Connected forms Lottie animation. **The person/animal character, gaze tracking, hands, random peeking, password-focus callbacks and peek scheduler are removed.** The profile glyph does not react to form data or focus.
+
+Both illustrations use the official **lottie-web 5.13.0** lightweight SVG player. The profile icon is an original head-and-shoulders outline with a short reveal, then rests. There is no watermark, creator badge, Credits link or player control anywhere on the login. Artwork is original; the runtime MIT notice remains in a static license file. Rive is completely removed.
+
+### Files and responsibilities
+
+| File | Change / purpose |
+| --- | --- |
+| src/AdminLogin.jsx | Mounts AdminProfileIcon above the heading; no character focus state or event handlers. Existing credentials, validation, password visibility and demo session behavior retained. |
+| src/AdminProfileIcon.jsx | Lazy Lottie profile glyph, one-time playback, reduced-motion/hidden-tab handling, cleanup and a static UserRound fallback. |
+| src/AdminLottieVisual.jsx | Original larger Lottie artwork, seamless six-second loop, responsive lazy loading and static fallback. |
+| scripts/generate-login-animation.mjs | Generates both original JSON compositions from editable geometric vector definitions. |
+| public/animations/profile-icon.json | 96×96 profile outline, 46 frames at 30 fps (about 1.5 seconds); no embedded text, images or external assets. |
+| public/animations/connected-forms.json | Original two-form composition, 180 frames at 30 fps (six-second loop); matching first/last keyframe values prevent a restart jump. |
+| src/adminLogin.css | 80px circular profile icon (72px on phones), simple spacing and responsive artwork panel; person/hand/peeking selectors removed. |
+| public/animations/ATTRIBUTION.md | Records original artwork and runtime license location. |
+| public/animations/LOTTIE-WEB-LICENSE.txt | Required runtime MIT notice, without a screen badge or watermark. |
+| package.json / package-lock.json | Official lottie-web 5.13.0 dependency from the earlier local visual work; no new package needed for the icon. |
+| README.md and this README | Dated final behavior, files, run instructions and checks. |
+
+Removed from the local draft: AdminLoginCharacter.jsx, loginCharacterMotion.js, earlier bear/person assets, Rive component/runtime/WASM assets and credits.html. No character timers or global pointer listeners remain. App.jsx, demoAdminSession.js, tenant frontend, backend, runtime configuration and infrastructure are unchanged. The upload helper now has the separate optional-code metadata change documented above.
+
+### Animation behavior and accessibility
+
+- The left-hand shapes panel loops continuously with slow floating/rotation, easing out and back over six seconds. Position and rotation return to their starting values at the seam. The small profile icon retains its one-time reveal. Reduced-motion preference selects a static frame, and hidden tabs or a hidden mobile panel pause playback.
+- The large panel is hidden at widths up to 800px and does not load there. The small Lottie icon remains visible on phones and shares the lazy player module. Both are decorative, excluded from the accessibility tree and keyboard focus order.
+- Each player destroys its instance and removes listeners on unmount; pending fetches are aborted. If the icon fails to load, the existing Lucide UserRound fallback stays visible. The form remains usable regardless of animation loading.
+- Nothing reads pointer position, password focus, username/password values, keypresses or field length for animation.
+
+### Run and handoff dependencies
+
+1. From **services/peak/frontend**, run **npm install**, then **npm run dev**. Open http://127.0.0.1:5174/. If changing animation dependencies in a running session, restart Vite; **npm run dev -- --force** refreshes its dependency cache.
+2. The tenant frontend remains separate in **services/hrms-core/frontend**, port **5173**. The existing demo credentials and session behavior below are unchanged. This gate still provides no backend/Cognito authentication or API authorization.
+3. To edit the artwork, change **scripts/generate-login-animation.mjs**, then run **node scripts/generate-login-animation.mjs** from the admin frontend folder. Both JSON assets are regenerated; they require no stock-animation service or account.
+4. Build with **npm run build**. Hosting must publish **dist/assets** and **dist/animations**, including both JSON files and the runtime license notice. No Rive/WebAssembly setup is needed. Hosting and S3 upload settings were not changed.
+
+### Validation (2026-12-08)
+
+The actual profile Lottie SVG rendered in the browser with its 96×96 viewBox. Password focus no longer changes the icon. Valid demo sign-in/sign-out worked. Desktop and 390×844 phone layouts were inspected; the phone screen fits without horizontal or vertical overflow. No watermark, credit link or player controls appear. Reduced-motion and real touch-device settings were not manually toggled; handling is implemented.
+
+All 19 existing admin tests passed; the Vite production build and git diff --check passed. The pre-existing runtime config.js bundling notice is unchanged and informational.
+
+**Frontend-only handoff on codex/admin-tenant-demo-handoff. The user authorized committing and pushing this branch on 2026-12-08. No QA/main, backend, S3/runtime-config, infrastructure or deployment changes are included.**
+
+## Admin portal demo login (2026-12-08)
+
+Active branch: **codex/admin-tenant-demo-handoff**. This branch was fast-forwarded to latest fetched QA **c70da5e1370f01b12285d8dab0911011581fb513** before the login change. It retains Ranjeet's folder alignment, runtime configuration, pre-signed S3 upload and deployment infrastructure. No commit was made on QA, no QA/main merge or PR was performed, and this login has not been deployed by this task.
+
+Run from **services/peak/frontend** (the current QA-aligned folder), then open **http://127.0.0.1:5174/**. Sign in with these **public demo credentials**:
+
+- Username: **admin**
+- Password: **PeakDemo@123**
+- Credential definition: **src/demoAdminSession.js**, DEMO_ADMIN_CREDENTIALS. Change both values there if the agreed demo account changes; rebuild the frontend afterward. These values are intentionally visible in the browser bundle and must not be reused as production credentials.
+
+**This is a frontend UI gate only. It does not secure the S3 upload API, authenticate through Cognito, create an IAM/HRMS user or provide production authorization. Ranjeet still needs a server-side/API authorizer for real protection.**
+
+AdminLogin.jsx and adminLogin.css provide the responsive Manrope login, username/password validation, password visibility toggle, visible error and storage-unavailable handling. App.jsx mounts PortalApp only after the local demo session is accepted. Sign out is available in the normal portal header and group wizard; it unmounts the operator UI and returns to login without deleting saved tenant configurations or invitations. All portal routes, including local invitation previews, are behind this demo gate. Client login on port 5173 is unchanged.
+
+The accepted demo session contains only version, username and issue/expiry timestamps in **sessionStorage**, key **peak-admin-demo-session-v1**. It lasts eight hours, survives same-tab reload, expires back to login and is removed on sign-out. No submitted password, AWS credentials, JWT, setup key or configuration/employee records are stored in this session. Manipulating browser state can bypass this UI gate; the upload API is unaffected by it.
+
+**S3 preservation:** src/configurationUpload.js, src/runtimeConfig.js, public/config.js, services/peak/infra and the QA deployment workflow are unchanged by the login. Deployed QA's Save configuration / Save draft behavior can still upload through the configured endpoint. Local dev defaults to browser-only persistence unless VITE_CONFIG_UPLOAD_URL is configured. The existing 256 KB JSON limit and larger logo-picker allowance are not changed in this task. Infrastructure/provisioning, real invitations and live HRMS APIs remain separate dependencies.
 
 ## Connected tenant demo (2026-12-07)
 
@@ -12,7 +82,7 @@ Current integration branch: **codex/admin-tenant-demo-handoff**. It includes bot
 
 See [Admin → tenant demo handoff](docs/DEMO_WORKSPACE_HANDOFF.md) for the complete startup/demo steps, projected payload, origin/source/request/tenant checks, per-tab cache, recovery behavior, file ownership and production dependencies. VITE_TENANT_PREVIEW_URL defaults to http://127.0.0.1:5173/; the tenant's VITE_ADMIN_PORTAL_URL defaults to this portal on http://127.0.0.1:5174/. Match the exact hostname/port; no secrets belong in these public settings.
 
-This transfers a one-time **frontend configuration snapshot**, not authentication, deployment readiness verification or ongoing data sync. No passwords/JWTs/setup keys/employee records enter the URL or bridge. The two ports retain separate localStorage. Old groups previously saved in the 5173 console are not silently migrated into this portal. Phase 5 Publish still waits for Renjith's S3 contract.
+This transfers a one-time **frontend configuration snapshot**, not authentication, deployment readiness verification or ongoing data sync. No passwords/JWTs/setup keys/employee records enter the URL or bridge. The two ports retain separate localStorage. Old groups previously saved in the 5173 console are not silently migrated into this portal. Latest QA now uploads saved configuration JSON to S3 when configUploadUrl is configured. Automated provisioning from that file remains pending.
 
 ## What I implemented
 
@@ -197,6 +267,26 @@ N-layer company hierarchy and bulk/single employee onboarding remain **phases 6�
 - These checks do not establish actual email delivery, AWS provisioning, production authentication or live multi-account metrics. No backend smoke test or Docker reset is necessary for this frontend-only change and none was performed.
 
 ## Change log
+
+### 2026-12-08 — Prepare feature-branch publication for Ranjit
+
+The user explicitly authorized committing and pushing the completed admin frontend changes to **origin/codex/admin-tenant-demo-handoff**. Scope: minimal Lottie login with swapped sides, original loop/profile assets and generator, optional tenant-code upload metadata, regression tests and dated documentation. Ranjit can install dependencies in services/peak/frontend and run npm run dev (5174). Lambda readable-key support remains his dependency. No backend/infra files, QA/main references, PR or deployment are part of this handoff. Earlier local-only notes describe the preparation stage before this authorization.
+
+### 2026-12-08 — Prepare readable tenant-code metadata for S3 naming
+
+The frontend now sends optional canonical groupCode with groupId when requesting a signed upload. Compatibility tests cover both old and proposed Lambda keys, absent/invalid code metadata and unchanged JSON/identity/signed fields. Added the detailed Ranjit handoff and updated both README files. Actual S3 folder naming remains a Lambda/deployment dependency; backend/infra files are unchanged. Included in the user-authorized frontend handoff on codex/admin-tenant-demo-handoff.
+
+### 2026-12-08 — Swap login and artwork sides
+
+Moved AdminLottieVisual before the form in AdminLogin.jsx and reversed desktop/tablet grid proportions in adminLogin.css: animation on the left, form/branding on the right. Phone layout remains the full-width form with the large artwork hidden. The existing six-second loop and profile icon are retained. Verified the swapped desktop layout in the browser and a 390px phone layout with full-width form, hidden large artwork and no horizontal overflow. Production build and git diff --check passed. Updated both README files. Frontend only; included in the user-authorized feature-branch handoff. No QA/main/backend changes or deployment.
+
+### 2026-12-08 — Seamless loop for the login shapes panel
+
+Enabled continuous looping in AdminLottieVisual.jsx and regenerated connected-forms.json with a six-second outward-and-return motion. Endpoint values match, with eased transitions to prevent a restart snap. Validation: all animated layer endpoint values and the six-second duration passed a direct JSON check; the loop rendered in the browser; all 19 existing tests, the production build and git diff --check passed. The profile icon still plays once. Reduced-motion and hidden-tab handling are retained. Updated root README and this file. Included in the user-authorized feature-branch handoff. No QA/main/backend change or deployment.
+
+### 2026-12-08 — Minimal login and simple animated profile icon
+
+The final local login uses Lottie only: a plain animated profile icon and original Connected forms panel. Removed the person, gaze/hand/peek logic, Rive, playback controls and visible credits. Updated the JSON generator, original asset documentation and both README files. Included in the user-authorized feature-branch handoff. No QA/main/backend change or deployment was performed.
 
 ### 2026-12-07 — Remove platform navigation from client-facing screens
 

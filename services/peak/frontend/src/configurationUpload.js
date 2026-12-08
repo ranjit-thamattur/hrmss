@@ -1,5 +1,6 @@
 // Saves a group's configuration JSON to Peak's S3 bucket:
-//   1. POST {groupId} to the upload endpoint (same origin: /api/configuration-uploads) → a pre-signed S3 POST
+//   1. POST {groupId, groupCode?} to the upload endpoint → a pre-signed S3 POST
+//      groupCode is a readable naming hint; Lambda still chooses and signs the actual S3 key.
 //   2. POST the JSON straight to S3 with the signed form fields. No AWS credentials ever reach the browser.
 // S3 enforces the key, JSON content type and size limit that were signed, so a changed request is refused by S3.
 
@@ -16,9 +17,17 @@ export async function uploadConfiguration(snapshot, { endpoint, fetchImpl = fetc
   const json = JSON.stringify(snapshot, null, 2);
   if (new Blob([json]).size > MAX_BYTES) throw new Error('This configuration is larger than the 256 KB upload limit.');
 
+  const metadata = { groupId: snapshot.groupId };
+  const code = snapshot.steps?.groupProfile?.code;
+  if (typeof code === 'string') {
+    const groupCode = code.trim().toUpperCase();
+    // Same code format as the group wizard. Older snapshots can omit this optional hint.
+    if (/^[A-Z][A-Z0-9]{1,7}$/.test(groupCode)) metadata.groupCode = groupCode;
+  }
+
   const ask = await fetchImpl(endpoint, {
     method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ groupId: snapshot.groupId }), credentials: 'same-origin', cache: 'no-store', signal,
+    body: JSON.stringify(metadata), credentials: 'same-origin', cache: 'no-store', signal,
   });
   if (!ask.ok) throw new Error(await readError(ask, `Could not get an upload URL (HTTP ${ask.status}).`));
   const grant = await ask.json();
