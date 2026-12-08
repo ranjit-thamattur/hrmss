@@ -1,5 +1,19 @@
 # Peak HRMS frontend demo
 
+## 2026-12-08 — Readable S3 folder metadata (Lambda dependency)
+
+The frontend upload request now includes optional validated **groupCode** metadata alongside the unchanged **groupId**. Proposed naming: **configurations/demo/<groupId>/configuration.json**. **Folder naming will remain UUID-only until Ranjit updates and deploys the upload Lambda. No backend or infrastructure files were changed.**
+
+See the [Lambda handoff for Ranjit](services/peak/frontend/docs/S3_TENANT_FOLDER_HANDOFF.md) for the request contract, proposed code, compatibility rules, existing-folder/code-change considerations and verification steps. Frontend handoff branch: **codex/admin-tenant-demo-handoff**. The user authorized committing and pushing this branch on **2026-12-08** so Ranjit can pull it. Nothing is deployed by this handoff.
+
+## 2026-12-08 — Minimal login with Lottie, no visible watermarks
+
+The admin login uses the original **Connected forms** Lottie animation in a seamless six-second loop in its left panel. Rive, its WebAssembly assets and stock artwork are removed. No watermark, creator overlay, credit link or playback control appears on the login. The login form is on the right. A plain animated Lottie profile icon replaces the person above “Welcome back”. It reveals briefly, then stays still; there is no gaze, peeking or password-focus animation.
+
+Run **services/peak/frontend** at http://127.0.0.1:5174/. The tenant frontend remains **services/hrms-core/frontend**, port **5173**. The [admin README](services/peak/frontend/README.md) records changed files, animation generation, validation and dependencies.
+
+**Frontend-only handoff on codex/admin-tenant-demo-handoff. QA, main, backend and infrastructure are unchanged. Commit/push authorization applies only to this feature branch; no deployment is included.**
+
 ## 2026-12-08 — Admin demo login, QA upload retained
 
 On codex/admin-tenant-demo-handoff, latest QA c70da5e is included before the login change. Run the current admin service from services/peak/frontend on port 5174; the client frontend stays services/hrms-core/frontend on port 5173. Admin demo credentials are **admin / PeakDemo@123**, defined in services/peak/frontend/src/demoAdminSession.js. See the [admin README](services/peak/frontend/README.md) for session behavior, files, checks and integration limitations.

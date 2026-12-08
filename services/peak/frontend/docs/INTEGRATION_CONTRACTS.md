@@ -62,9 +62,11 @@ Authentication is not provided by this frontend delivery. Same-origin authentica
 
 ## S3 upload — implemented 2026-12-07 (pre-signed POST)
 
+**Updated 2026-12-08:** the frontend now sends optional canonical groupCode metadata (trimmed uppercase, 2–8 characters, starting with a letter). **The Lambda has NOT been changed here. It still returns UUID-only keys until Ranjit implements and deploys the readable-prefix contract.** Proposed key: `configurations/<lowercase-code>/<groupId>/configuration.json`, with the legacy path when code is absent. See [S3 tenant-folder handoff](S3_TENANT_FOLDER_HANDOFF.md) for exact proposed server edits, compatibility, existing objects, code-change considerations and verification.
+
 Saving a group configuration (draft or ready) saves it in the browser and, when the environment has `configUploadUrl` in `config.js` (deployed stages do; local dev does not), uploads the same `peak-hrms.group-onboarding-preview` JSON (schemaVersion 1) to Peak's private S3 bucket. Code: `src/configurationUpload.js`; infrastructure: `../infra` (see its README).
 
-1. `POST /api/configuration-uploads` (same origin), body `{"groupId": "<id>"}`. `groupId` is 8-64 letters, digits or dashes (UUIDs and `draft-<number>`).
+1. `POST /api/configuration-uploads` (same origin), body `{"groupId": "<id>", "groupCode": "DEMO"}` when a valid wizard code exists; groupCode is optional and omitted for older/invalid code metadata. `groupId` is 8-64 letters, digits or dashes (UUIDs and `draft-<number>`).
 2. Response `200`: `{ "method": "POST", "url": "https://<bucket>.s3.amazonaws.com/", "fields": { ... }, "key": "configurations/<groupId>/configuration.json", "expiresAt": "<ISO>", "maxBytes": 262144 }`. Errors: `400` bad body/groupId, `413` request too large, `429` throttled, `500` not configured, each with `{ "error": "..." }`.
 3. The browser sends `multipart/form-data` to `url`: every `fields` entry, then `file` (the JSON, `application/json`) last. S3 answers `204`.
 

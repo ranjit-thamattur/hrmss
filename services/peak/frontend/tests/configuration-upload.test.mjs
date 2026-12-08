@@ -18,7 +18,7 @@ test('asks for a pre-signed POST, then posts the JSON to S3 with the signed fiel
   const result = await uploadConfiguration(snapshot, { endpoint: '/api/configuration-uploads', fetchImpl });
   assert.equal(result.key, grant.key);
   assert.equal(calls[0].url, '/api/configuration-uploads');
-  assert.deepEqual(JSON.parse(calls[0].init.body), { groupId: snapshot.groupId });
+  assert.deepEqual(JSON.parse(calls[0].init.body), { groupId: snapshot.groupId, groupCode: 'HV' });
   assert.equal(calls[1].url, grant.url);
   const form = calls[1].init.body;
   const names = [...form.keys()];
@@ -26,6 +26,42 @@ test('asks for a pre-signed POST, then posts the JSON to S3 with the signed fiel
   const file = form.get('file');
   assert.equal(file.type, 'application/json');
   assert.deepEqual(JSON.parse(await file.text()), snapshot);
+});
+
+test('accepts a readable key chosen by Lambda without changing the tenant ID, JSON or signed fields', async () => {
+  const tenant = {
+    ...snapshot,
+    groupId: 'd39df473-d312-4da2-ab5a-f4820e0e0bf7',
+    steps: { ...snapshot.steps, groupProfile: { ...snapshot.steps.groupProfile, name: 'S3 Demo test - niraj', code: ' demo ' } },
+  };
+  const before = JSON.stringify(tenant);
+  const key = `configurations/demo/${tenant.groupId}/configuration.json`;
+  const readableGrant = { ...grant, key, fields: { ...grant.fields, key } };
+  const { calls, fetchImpl } = fakeFetch([json(200, readableGrant), { ok: true, status: 204 }]);
+  const result = await uploadConfiguration(tenant, { endpoint: '/api/configuration-uploads', fetchImpl });
+  assert.deepEqual(JSON.parse(calls[0].init.body), { groupId: tenant.groupId, groupCode: 'DEMO' });
+  assert.equal(result.key, key);
+  assert.equal(calls[1].init.body.get('key'), readableGrant.fields.key);
+  assert.equal(calls[1].init.body.get('Policy'), readableGrant.fields.Policy);
+  assert.deepEqual(JSON.parse(await calls[1].init.body.get('file').text()), tenant);
+  assert.equal(JSON.stringify(tenant), before, 'naming metadata must not mutate the exported configuration');
+});
+
+test('keeps legacy uploads working when readable code metadata is absent or invalid', async () => {
+  const tenants = [
+    { groupId: snapshot.groupId },
+    ...[undefined, '', ' ', null, 42, '../DEMO', 'ABC/DEMO', 'TOO-LONG-CODE', 'A'].map(code => ({
+      ...snapshot,
+      steps: { ...snapshot.steps, groupProfile: { ...snapshot.steps.groupProfile, code } },
+    })),
+  ];
+  for (const tenant of tenants) {
+    const { calls, fetchImpl } = fakeFetch([json(200, grant), { ok: true, status: 204 }]);
+    const result = await uploadConfiguration(tenant, { endpoint: '/api/configuration-uploads', fetchImpl });
+    assert.deepEqual(JSON.parse(calls[0].init.body), { groupId: snapshot.groupId });
+    assert.equal(result.key, grant.key, 'the frontend must keep using the legacy key returned by the current Lambda');
+    assert.equal(calls[1].init.body.get('key'), grant.fields.key);
+  }
 });
 
 test('reports the service error, a bad grant, or an S3 refusal', async () => {
