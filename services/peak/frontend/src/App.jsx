@@ -1,6 +1,8 @@
+import { AdminLogin } from './AdminLogin.jsx';
+import { clearDemoSession, readDemoSession } from './demoAdminSession.js';
 import { useWorkspaceLaunch } from './useWorkspaceLaunch.js';
 import { useEffect, useState } from 'react';
-import { Activity, ArrowLeft, ArrowRight, Building2, CheckCircle2, ChevronRight, Command, Copy, FileJson, Layers3, LayoutDashboard, Mail, Menu, Plus, Search, Settings2, ShieldCheck, Users, X } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, Building2, CheckCircle2, ChevronRight, Command, Copy, FileJson, Layers3, LayoutDashboard, LogOut, Mail, Menu, Plus, Search, Settings2, ShieldCheck, Users, X } from 'lucide-react';
 import { Brand, Button, Field, Modal, Status } from './components.jsx';
 import { GroupWizard } from './GroupWizard.jsx';
 import { InvitationPage, InvitePreview } from './InvitationPage.jsx';
@@ -10,7 +12,7 @@ import { uploadConfiguration } from './configurationUpload.js';
 import { canInvite, configurationSnapshot, DEPLOYMENT_STATES, invitationIdFromHash, loadPortal, prepareInvitation, saveConfiguration, savePortal } from './portalModel.js';
 
 const tabs = [['overview', 'Overview', LayoutDashboard], ['tenants', 'Tenant workspaces', Building2], ['invitations', 'Admin invitations', Mail], ['integrations', 'Integration readiness', Settings2]];
-export default function App() {
+function PortalApp({ onSignOut, sessionWarning }) {
   const [initial] = useState(() => loadPortal());
   const [tenants, setTenants] = useState(initial.tenants);
   const [invitations, setInvitations] = useState(initial.invitations);
@@ -21,7 +23,7 @@ export default function App() {
   const [detailsId, setDetailsId] = useState(() => new URLSearchParams(location.hash.slice(1)).get('tenant'));
   const [inviteTenantId, setInviteTenantId] = useState(initial.tenants.find(canInvite)?.id || initial.tenants[0]?.id || '');
   const [previewId, setPreviewId] = useState(() => invitationIdFromHash(location.hash));
-  const [notice, setNotice] = useState(initial.error);
+  const [notice, setNotice] = useState(sessionWarning || initial.error);
   const openWorkspace = useWorkspaceLaunch(setNotice);
   const [mobileNav, setMobileNav] = useState(false);
   useEffect(() => {
@@ -72,10 +74,10 @@ export default function App() {
     const invitation = invitations.find(item => item.id === previewId);
     return <InvitePreview invitation={invitation} tenant={tenants.find(item => item.id === invitation?.tenantId)} onBack={() => { history.replaceState(null, '', location.pathname + location.search); setPreviewId(null); if (invitation) setInviteTenantId(invitation.tenantId); navigate('invitations'); }} />;
   }
-  if (page === 'wizard') return <GroupWizard key={editing?.id || 'new'} original={editing} clients={tenants} onSave={draft => saveDraft(draft)} onLaunch={draft => saveDraft(draft, true)} onClose={() => navigate('tenants')} />;
+  if (page === 'wizard') return <GroupWizard key={editing?.id || 'new'} original={editing} clients={tenants} onSave={draft => saveDraft(draft)} onLaunch={draft => saveDraft(draft, true)} onClose={() => navigate('tenants')} onSignOut={onSignOut} />;
   const details = tenants.find(item => item.id === detailsId);
   const shown = tenants.filter(item => `${item.name} ${item.code} ${item.industry}`.toLowerCase().includes(query.toLowerCase()) && (filter === 'All deployments' || item.deploymentStatus === filter));
-  return <div className="portal"><aside id="platform-navigation" className={`sidebar ${mobileNav ? 'is-open' : ''}`}><div className="platform-brand"><span><Command size={23} /></span><div><strong>Peak</strong><small>PLATFORM ADMIN</small></div><button className="mobile-close icon-button" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X size={18} /></button></div><p className="sidebar-label">YOUR PLATFORM</p><nav>{tabs.map(([id, label, Icon]) => <button key={id} className={page === id ? 'active' : ''} onClick={() => navigate(id)}><Icon size={17} />{label}{id === 'tenants' && <span>{tenants.length}</span>}</button>)}</nav><div className="sidebar-note"><Layers3 size={25} /><h3>Independent workspaces.<br />One considered start.</h3><p>Configure tenants here. Their people and company setup live in their own applications.</p></div><footer><span className="avatar">NG</span><div><strong>Niraj Gurav</strong><small>Platform operator · preview</small></div></footer></aside>{mobileNav && <button className="nav-scrim" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}<section className="portal-main"><header className="topbar"><button className="mobile-menu icon-button" aria-label="Open navigation" aria-expanded={mobileNav} aria-controls="platform-navigation" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="breadcrumb"><span>Platform</span><ChevronRight size={13} /><strong>{tabs.find(item => item[0] === page)?.[1]}</strong></div><div><span className="mode-badge">UI preview · sample tenants</span><span className="avatar">NG</span></div></header><main className="page">{notice && <div className="portal-notice" role="status"><CheckCircle2 size={18} /><span>{notice}</span><button aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={16} /></button></div>}
+  return <div className="portal"><aside id="platform-navigation" className={`sidebar ${mobileNav ? 'is-open' : ''}`}><div className="platform-brand"><span><Command size={23} /></span><div><strong>Peak</strong><small>PLATFORM ADMIN</small></div><button className="mobile-close icon-button" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X size={18} /></button></div><p className="sidebar-label">YOUR PLATFORM</p><nav>{tabs.map(([id, label, Icon]) => <button key={id} className={page === id ? 'active' : ''} onClick={() => navigate(id)}><Icon size={17} />{label}{id === 'tenants' && <span>{tenants.length}</span>}</button>)}</nav><div className="sidebar-note"><Layers3 size={25} /><h3>Independent workspaces.<br />One considered start.</h3><p>Configure tenants here. Their people and company setup live in their own applications.</p></div><footer><span className="avatar">PA</span><div><strong>Peak administrator</strong><small>admin · demo session</small></div></footer></aside>{mobileNav && <button className="nav-scrim" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}<section className="portal-main"><header className="topbar"><button className="mobile-menu icon-button" aria-label="Open navigation" aria-expanded={mobileNav} aria-controls="platform-navigation" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="breadcrumb"><span>Platform</span><ChevronRight size={13} /><strong>{tabs.find(item => item[0] === page)?.[1]}</strong></div><div><span className="mode-badge">UI preview · sample tenants</span><span className="avatar">PA</span><Button className="portal-signout" icon={LogOut} onClick={onSignOut} aria-label="Sign out of Peak admin"><span>Sign out</span></Button></div></header><main className="page">{notice && <div className="portal-notice" role="status"><CheckCircle2 size={18} /><span>{notice}</span><button aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={16} /></button></div>}
       {page === 'overview' && <><div className="page-heading"><div><span className="eyebrow">PEAK HRMS / PLATFORM OPERATIONS</span><h1>Every workspace.<br className="small-break" /> A confident beginning.</h1><p>A clear view of your tenants, their readiness and the people getting started.</p></div><Button primary icon={Plus} onClick={() => configure()}>Onboard a group</Button></div><MetricsPanel tenants={tenants} invitations={invitations} onViewTenants={() => { setFilter('All deployments'); navigate('tenants'); }} onDependencies={() => navigate('integrations')} /><div className="section-title recent-title"><div><span className="eyebrow">YOUR CLIENT PORTFOLIO</span><h2>Workspaces taking shape.</h2></div><button className="text-button" onClick={() => navigate('tenants')}>View all tenants<ArrowRight size={14} /></button></div><TenantTable tenants={tenants.slice(0, 3)} invitations={invitations} onDetails={setDetailsId} onInvite={invite} onOpenWorkspace={openWorkspace} /></>}
       {page === 'tenants' && <><div className="page-heading"><div><span className="eyebrow">CLIENT WORKSPACES</span><h1>A home for every group.</h1><p>Configuration, deployment readiness and admin invitation are separate stages.</p></div><Button primary icon={Plus} onClick={() => configure()}>Onboard a group</Button></div><div className="directory-controls"><label><Search size={17} /><input aria-label="Search tenants" placeholder="Search tenant names or codes…" value={query} onChange={event => setQuery(event.target.value)} /></label><select aria-label="Filter deployment status" value={filter} onChange={event => setFilter(event.target.value)}>{['All deployments', ...DEPLOYMENT_STATES].map(value => <option key={value}>{value}</option>)}</select><span>{shown.length} of {tenants.length} sample tenants</span></div><TenantTable tenants={shown} invitations={invitations} onDetails={setDetailsId} onInvite={invite} onOpenWorkspace={openWorkspace} />{!shown.length && <div className="panel empty-state"><Search size={24} /><h2>No matching tenants</h2><p>Try another name or clear the deployment filter.</p><Button onClick={() => { setQuery(''); setFilter('All deployments'); }}>Clear filters</Button></div>}</>}
       {page === 'invitations' && <InvitationPage tenants={tenants} invitations={invitations} tenantId={inviteTenantId} onSelectTenant={setInviteTenantId} onPrepare={prepare} onDependencies={() => navigate('integrations')} />}
@@ -105,4 +107,21 @@ function IntegrationReadiness({ onBack }) {
     ['Tenant sign-in redirect', 'Renjith / Aayush / Aryaman', 'Local demo connected', 'Open workspace hands selected demo branding to the separate tenant frontend on port 5173. Production still needs Cognito domain, app-client, callbacks, logout and server-side tenant resolution. No custom password page is built here.'],
   ];
   return <><div className="page-heading"><div><span className="eyebrow">DEVELOPER HANDOFF</span><h1>Clear boundaries.<br />Ready to connect.</h1><p>Frontend phases 1–4 are reviewable here. These dependencies belong to the agreed integration owners.</p></div><Button icon={ArrowLeft} onClick={onBack}>Overview</Button></div><section className="panel integration-list">{rows.map(([title, owner, state, detail]) => <article key={title}><span className="integration-icon"><Activity size={19} /></span><div><h2>{title}</h2><p>{detail}</p><small>Owner: {owner}</small></div><Status>{state}</Status></article>)}</section><div className="dependency-callout"><ShieldCheck size={22} /><div><strong>Preview data is not an authorization system.</strong><p>No AWS credentials, temporary passwords, setup keys or access tokens belong in this portal’s browser storage. Cognito and the API authorizer must validate identity and enforce access during integration.</p></div></div></>;
+}
+
+export default function App() {
+  const [session, setSession] = useState(() => readDemoSession());
+  const [expired, setExpired] = useState(false);
+  const [warning, setWarning] = useState('');
+  const signOut = () => { clearDemoSession(); setSession(null); setExpired(false); setWarning(''); };
+  useEffect(() => {
+    if (!session) return;
+    const expire = () => { clearDemoSession(); setSession(null); setExpired(true); setWarning(''); };
+    const check = () => { if (session.expiresAt <= Date.now()) expire(); };
+    const timer = setTimeout(expire, Math.max(0, session.expiresAt - Date.now()));
+    window.addEventListener('focus', check);
+    return () => { clearTimeout(timer); window.removeEventListener('focus', check); };
+  }, [session]);
+  if (!session) return <AdminLogin expired={expired} onSignIn={(next, notice) => { setSession(next); setWarning(notice); setExpired(false); }} />;
+  return <PortalApp key={session.issuedAt} sessionWarning={warning} onSignOut={signOut} />;
 }

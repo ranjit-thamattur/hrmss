@@ -1,5 +1,11 @@
 # Peak HRMS frontend demo
 
+## 2026-12-08 — Admin demo login, QA upload retained
+
+On codex/admin-tenant-demo-handoff, latest QA c70da5e is included before the login change. Run the current admin service from services/peak/frontend on port 5174; the client frontend stays services/hrms-core/frontend on port 5173. Admin demo credentials are **admin / PeakDemo@123**, defined in services/peak/frontend/src/demoAdminSession.js. See the [admin README](services/peak/frontend/README.md) for session behavior, files, checks and integration limitations.
+
+**Frontend demo gate only: not API security or Cognito authentication. Ranjeet's S3 upload/runtime/infrastructure code is retained unchanged. No direct QA commit, main/QA merge, PR or deployment was performed.** Deployed QA already stores configuration JSON in S3; provisioning from that JSON is separate. Older phase notes below record earlier frontend milestones.
+
 Updated **2026-12-07** (Asia/Kolkata). Integration feature branch: **codex/admin-tenant-demo-handoff**.
 
 | App | Folder | URL |

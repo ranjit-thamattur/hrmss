@@ -1,8 +1,26 @@
 # Peak admin frontend
 
-Updated: **2026-12-07** (Asia/Kolkata).
+Updated: **2026-12-08** (Asia/Kolkata).
 
 **Niraj’s phases 1–4: independent service and QA-based branch; renovated platform portal; manual first-admin invitation UI; cross-tenant user KPI views. The tenant directory and invitation delivery remain frontend previews. No backend code, database, Cognito pool or infrastructure was changed.**
+
+## Admin portal demo login (2026-12-08)
+
+Active branch: **codex/admin-tenant-demo-handoff**. This branch was fast-forwarded to latest fetched QA **c70da5e1370f01b12285d8dab0911011581fb513** before the login change. It retains Ranjeet's folder alignment, runtime configuration, pre-signed S3 upload and deployment infrastructure. No commit was made on QA, no QA/main merge or PR was performed, and this login has not been deployed by this task.
+
+Run from **services/peak/frontend** (the current QA-aligned folder), then open **http://127.0.0.1:5174/**. Sign in with these **public demo credentials**:
+
+- Username: **admin**
+- Password: **PeakDemo@123**
+- Credential definition: **src/demoAdminSession.js**, DEMO_ADMIN_CREDENTIALS. Change both values there if the agreed demo account changes; rebuild the frontend afterward. These values are intentionally visible in the browser bundle and must not be reused as production credentials.
+
+**This is a frontend UI gate only. It does not secure the S3 upload API, authenticate through Cognito, create an IAM/HRMS user or provide production authorization. Ranjeet still needs a server-side/API authorizer for real protection.**
+
+AdminLogin.jsx and adminLogin.css provide the responsive Manrope login, username/password validation, password visibility toggle, visible error and storage-unavailable handling. App.jsx mounts PortalApp only after the local demo session is accepted. Sign out is available in the normal portal header and group wizard; it unmounts the operator UI and returns to login without deleting saved tenant configurations or invitations. All portal routes, including local invitation previews, are behind this demo gate. Client login on port 5173 is unchanged.
+
+The accepted demo session contains only version, username and issue/expiry timestamps in **sessionStorage**, key **peak-admin-demo-session-v1**. It lasts eight hours, survives same-tab reload, expires back to login and is removed on sign-out. No submitted password, AWS credentials, JWT, setup key or configuration/employee records are stored in this session. Manipulating browser state can bypass this UI gate; the upload API is unaffected by it.
+
+**S3 preservation:** src/configurationUpload.js, src/runtimeConfig.js, public/config.js, services/peak/infra and the QA deployment workflow are unchanged by the login. Deployed QA's Save configuration / Save draft behavior can still upload through the configured endpoint. Local dev defaults to browser-only persistence unless VITE_CONFIG_UPLOAD_URL is configured. The existing 256 KB JSON limit and larger logo-picker allowance are not changed in this task. Infrastructure/provisioning, real invitations and live HRMS APIs remain separate dependencies.
 
 ## Connected tenant demo (2026-12-07)
 
@@ -12,7 +30,7 @@ Current integration branch: **codex/admin-tenant-demo-handoff**. It includes bot
 
 See [Admin → tenant demo handoff](docs/DEMO_WORKSPACE_HANDOFF.md) for the complete startup/demo steps, projected payload, origin/source/request/tenant checks, per-tab cache, recovery behavior, file ownership and production dependencies. VITE_TENANT_PREVIEW_URL defaults to http://127.0.0.1:5173/; the tenant's VITE_ADMIN_PORTAL_URL defaults to this portal on http://127.0.0.1:5174/. Match the exact hostname/port; no secrets belong in these public settings.
 
-This transfers a one-time **frontend configuration snapshot**, not authentication, deployment readiness verification or ongoing data sync. No passwords/JWTs/setup keys/employee records enter the URL or bridge. The two ports retain separate localStorage. Old groups previously saved in the 5173 console are not silently migrated into this portal. Phase 5 Publish still waits for Renjith's S3 contract.
+This transfers a one-time **frontend configuration snapshot**, not authentication, deployment readiness verification or ongoing data sync. No passwords/JWTs/setup keys/employee records enter the URL or bridge. The two ports retain separate localStorage. Old groups previously saved in the 5173 console are not silently migrated into this portal. Latest QA now uploads saved configuration JSON to S3 when configUploadUrl is configured. Automated provisioning from that file remains pending.
 
 ## What I implemented
 
