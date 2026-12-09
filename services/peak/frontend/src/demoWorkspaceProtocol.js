@@ -53,3 +53,19 @@ export function matchesDemoMessage(event, { origin, source, type, requestId, ten
   return Boolean(source && event.origin === origin && event.source === source && message?.protocol === DEMO_PROTOCOL &&
     message.type === type && message.requestId === requestId && message.tenantId === tenantId);
 }
+
+// Local defaults are for local pages only. A hosted preview must declare its peer URL.
+export function resolveDemoFrontendUrl(configured, localDefault, pageUrl, setting) {
+  const local = hostname => ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+  const value = typeof configured === 'string' ? configured.trim() : '';
+  if (!value && !local(new URL(pageUrl).hostname)) {
+    throw new Error(`Workspace preview is not configured. Set ${setting} to the other frontend's URL, then reopen the workspace.`);
+  }
+  let url;
+  try { url = demoUrl(value || localDefault); }
+  catch { throw new Error(`Invalid ${setting}. Use an absolute HTTP(S) frontend URL without credentials, query or fragment.`); }
+  if (url.protocol !== 'https:' && !local(url.hostname)) {
+    throw new Error(`Use HTTPS for ${setting}; HTTP is supported only for a local preview.`);
+  }
+  return url;
+}

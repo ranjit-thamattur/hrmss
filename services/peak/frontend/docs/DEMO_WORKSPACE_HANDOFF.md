@@ -15,6 +15,10 @@ The integration branch contains both independent frontend packages so two termin
 
 The legacy tenant `PlatformConsole.jsx` is removed. Port 5173 never mounts a platform directory, six-step group wizard or old invitation composer. Opening 5173 directly shows the Hotel Vivek sample's branded role login. Its sample tenant screens and saved setup remain available. The old six-step JSON/storage and invitation helper/reference files remain historical artifacts with no live entry point in this tenant bundle; their older browser records are not deleted or silently migrated.
 
+## Hosted configuration update — 2026-12-09
+
+See [HOSTED_WORKSPACE_DEPLOYMENT.md](HOSTED_WORKSPACE_DEPLOYMENT.md) for the two runtime config files, deployment/cache steps, exact trusted origins and intentional hosted-to-local testing. The tenant now reads public/config.js adminPortalUrl before the VITE_ADMIN_PORTAL_URL build fallback. Local defaults apply only on local pages; hosted frontends require explicit peer URLs. Do not treat a localhost tenantPreviewUrl as a shared hosted tenant deployment. Local workflow below remains supported.
+
 ## Run both apps
 
 Terminal 1:
@@ -70,4 +74,4 @@ There is no shared localStorage across ports. The message bridge explicitly tran
 
 Current results are recorded in both service READMEs. Unit tests cover identical protocol copies, payload exclusion, malformed URLs/identity, duplicate company codes and rejecting wrong origins/windows/nonces/tenants. Browser testing covers actual new-tab transfer, selected branding, fresh company setup, reload, client-local role switching/sign-out, absence of platform navigation and direct 5173 landing. Earlier return-to-admin behavior is retired.
 
-Production must replace this demo bridge with deployment-owned tenant URLs, Cognito sign-in/claims and API-backed tenant resolution/permissions. S3 Publish and first-run integration are unchanged and still pending their agreed owners/contracts.
+Production must replace this demo bridge with deployment-owned tenant URLs, Cognito sign-in/claims and API-backed tenant resolution/permissions. The hosted admin configuration upload uses the existing S3 signing integration; this preview bridge does not provision from S3 or connect tenant first-run APIs.

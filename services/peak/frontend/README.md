@@ -1,6 +1,10 @@
 # Peak admin frontend
 
-Updated: **2026-12-08** (Asia/Kolkata).
+## Hosted workspace configuration and logo limits — 2026-12-09
+
+See [the deployment guide for Ranjit](docs/HOSTED_WORKSPACE_DEPLOYMENT.md) for both runtime config files, actual hosted tenant URL, controlled hosted-to-local testing and cache invalidation. See [the local PR draft](docs/PR_DESCRIPTION_WORKSPACE_CONFIG.md) for the change rationale and checks. The tenant now supports deployment-time trusted adminPortalUrl; hosted peer URLs must be explicit. Local 5174 -> 5173 defaults still work. Active logos are limited to **128 KB**, and the entire configuration JSON remains limited to **256 KB**; the backend limit is unchanged. The user authorized feature-branch commit/push and a draft PR on **2026-12-09**. No QA/main merge or deployment is included. Earlier delivery notes below describe earlier commits.
+
+Updated: **2026-12-09** (Asia/Kolkata).
 
 **Niraj’s phases 1–4: independent service and QA-based branch; renovated platform portal; manual first-admin invitation UI; cross-tenant user KPI views. The tenant directory and invitation delivery remain frontend previews. No backend code, database, Cognito pool or infrastructure was changed.**
 
@@ -267,6 +271,23 @@ N-layer company hierarchy and bulk/single employee onboarding remain **phases 6�
 - These checks do not establish actual email delivery, AWS provisioning, production authentication or live multi-account metrics. No backend smoke test or Docker reset is necessary for this frontend-only change and none was performed.
 
 ## Change log
+
+### 2026-12-09 — Authorized draft PR delivery after latest QA sync
+
+Fetched latest origin/qa 7af4b6764ecf2647758aeaadb4640bffa9402203 and incorporated its history into codex/admin-tenant-demo-handoff (d14d440). QA matched the source tree used to implement this change. The user authorized the feature-branch commit/push and draft PR with detailed runtime/deployment instructions; no direct QA/main commit, merge into QA/main, automerge or deployment. Both frontend README change entries, deployment instructions, PR rationale and detailed ten-step handoff are included. Application code did not change during this synchronization; the previously recorded passing tests/builds and local browser verification still apply.
+
+### 2026-12-09 — Configure hosted workspace handoff and align logo limits
+
+The hosted admin opened a local tenant whose receiver trusted only local port 5174, causing a checked-origin mismatch. src/useWorkspaceLaunch.js and both copies of src/demoWorkspaceProtocol.js now resolve explicit public peer URLs; local defaults remain local-only. The tenant adds public/config.js, src/runtimeConfig.js and an index.html script, with runtime trusted adminPortalUrl taking precedence over VITE_ADMIN_PORTAL_URL. Both .env.example files document deployment versus local settings. Invalid/missing hosted URLs and failed handoffs display configuration guidance; existing strict origin/window/request/tenant checks are preserved.
+
+GroupWizard.jsx replaces the 2 MB logo claim with **128 KB**, checks supported file type and encoded candidate size, and clarifies browser/S3 save behaviour. New src/configurationLimits.js centralises the unchanged **256 KB UTF-8 JSON** cap and logo policy; configurationUpload.js checks the final snapshot before making requests. Existing snapshots are not deleted, compressed or migrated. Older oversized logos must be removed/replaced; 128 KB is not a guarantee for arbitrarily large configurations. S3 naming/signing/backend source is unchanged.
+
+Added tests/configuration-limits.test.mjs and both packages' workspace-config.test.mjs. **26 admin tests and 37 tenant tests passed; both production builds passed.** Local browser testing completed the Hotel Vivek handoff and verified the corrected limit text. The tenant build contains the separate public config.js. Vite's admin config.js external-script warning is expected for deployment-time configuration. No hosted deployment, cross-origin hosted browser retest or new live S3 upload was performed by this change.
+
+Added [Ranjit's deployment guide](docs/HOSTED_WORKSPACE_DEPLOYMENT.md) and [local PR description](docs/PR_DESCRIPTION_WORKSPACE_CONFIG.md), updated the shared demo guide and root/tenant READMEs. Ranjit must deploy both frontend bundles and set each runtime peer URL; the shared demo needs actual HTTPS tenant hosting. Controlled hosted-to-local testing is documented, with exact trusted origin and local server requirements. This does not implement provisioning, real login, invitation delivery, live metrics, first-run or company API integration.
+
+**Publication on codex/admin-tenant-demo-handoff and a draft PR to QA were authorized on 2026-12-09. Latest QA 7af4b6764ecf2647758aeaadb4640bffa9402203 was fetched and incorporated into the feature branch (d14d440); its source tree matched our starting implementation. No QA/main merge, backend/Lambda/infrastructure change or deployment is included. PR #8 was already merged by Ranjit; this is follow-up review.**
+
 
 ### 2026-12-08 — Prepare feature-branch publication for Ranjit
 

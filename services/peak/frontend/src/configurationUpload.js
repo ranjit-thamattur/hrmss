@@ -4,7 +4,7 @@
 //   2. POST the JSON straight to S3 with the signed form fields. No AWS credentials ever reach the browser.
 // S3 enforces the key, JSON content type and size limit that were signed, so a changed request is refused by S3.
 
-const MAX_BYTES = 256 * 1024;
+import { configurationSizeError } from './configurationLimits.js';
 
 async function readError(response, fallback) {
   try { const body = await response.json(); if (body?.error) return body.error; } catch { /* not JSON */ }
@@ -15,7 +15,8 @@ export async function uploadConfiguration(snapshot, { endpoint, fetchImpl = fetc
   if (!endpoint) throw new Error('Configuration upload is not configured for this environment.');
   if (!snapshot?.groupId) throw new Error('This configuration has no group ID.');
   const json = JSON.stringify(snapshot, null, 2);
-  if (new Blob([json]).size > MAX_BYTES) throw new Error('This configuration is larger than the 256 KB upload limit.');
+  const sizeError = configurationSizeError(snapshot);
+  if (sizeError) throw new Error(sizeError);
 
   const metadata = { groupId: snapshot.groupId };
   const code = snapshot.steps?.groupProfile?.code;
