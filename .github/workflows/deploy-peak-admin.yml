@@ -1,15 +1,18 @@
 name: Deploy Peak Admin Portal
 
-# Deploys services/peak (S3 + CloudFront via CDK) to Peak's AWS account 543187302175. Never deploys client (hrms-core) code.
-#   - Push to the qa branch that changes services/peak → deploys stage qa automatically.
+# Deploys services/peak (S3 + CloudFront via CDK) to Peak's AWS account 543187302175: the admin portal plus a shared DEMO
+# copy of the tenant HRMS frontend (services/hrms-core/frontend) that Open workspace opens. Real client deployments go to
+# each client's own AWS account and are not done here.
+#   - Push to the qa branch that changes services/peak or the tenant frontend → deploys stage qa automatically.
 #   - Actions → "Deploy Peak Admin Portal" → Run workflow → qa or prod (prod only this way).
-# URLs come from the form, else from the environment's variables PEAK_TENANT_PREVIEW_URL / PEAK_PORTAL_METRICS_URL
-# (Settings → Environments → peak-qa / peak-prod → Environment variables).
+# Open workspace uses the demo tenant site unless tenant_preview_url is given in the form.
+# Metrics URL comes from the form, else the environment variable PEAK_PORTAL_METRICS_URL.
 on:
   push:
     branches: [qa]
     paths:
       - 'services/peak/**'
+      - 'services/hrms-core/frontend/**'
       - '.github/workflows/deploy-peak-admin.yml'
   workflow_dispatch:
     inputs:
@@ -19,7 +22,7 @@ on:
         options: [qa, prod]
         default: qa
       tenant_preview_url:
-        description: Tenant HRMS app URL opened by "Open workspace" (empty = environment variable)
+        description: Tenant HRMS app URL opened by "Open workspace" (empty = the demo tenant site deployed with the portal)
         type: string
         required: false
         default: ''
@@ -49,7 +52,7 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Install Node.js (for CDK and the portal build)
+      - name: Install Node.js (for CDK and the two frontend builds)
         uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -57,6 +60,7 @@ jobs:
           cache-dependency-path: |
             services/peak/infra/package-lock.json
             services/peak/frontend/package-lock.json
+            services/hrms-core/frontend/package-lock.json
 
       - name: Install Dependencies
         run: npm ci
@@ -80,11 +84,11 @@ jobs:
           fi
 
       # Inputs go through env variables, never straight into the script, so they cannot inject shell commands.
-      # npm run deploy tests and builds the portal (services/peak/frontend) first, then runs cdk deploy.
+      # npm run deploy tests and builds the portal and the tenant frontend first, then runs cdk deploy.
       - name: CDK Deploy
         env:
           STAGE: ${{ github.event_name == 'push' && 'qa' || inputs.stage }}
-          TENANT_PREVIEW_URL: ${{ inputs.tenant_preview_url || vars.PEAK_TENANT_PREVIEW_URL }}
+          TENANT_PREVIEW_URL: ${{ inputs.tenant_preview_url }}
           PORTAL_METRICS_URL: ${{ inputs.portal_metrics_url || vars.PEAK_PORTAL_METRICS_URL }}
         run: |
           npm run deploy -- --require-approval never \

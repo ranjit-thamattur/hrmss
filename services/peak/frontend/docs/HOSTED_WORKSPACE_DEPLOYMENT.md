@@ -4,6 +4,11 @@ Updated: **2026-12-09 (Asia/Kolkata)**. Branch: **codex/admin-tenant-demo-handof
 
 **Frontend configuration fix only. Backend, Lambda, infrastructure source, database and API contracts are untouched. The user authorized commit, feature-branch push and a draft PR to QA on 2026-12-09; no merge into QA/main or deployment is included.** The earlier PR #8 was merged by Ranjit; this is follow-up work for a new review. Latest QA 7af4b67 was fetched and incorporated into the Codex branch before publication; its source matched the starting implementation.
 
+> **Update 2026-12-09 (infra):** the CDK stack in `services/peak/infra` now does steps 2-6 automatically. Every deploy
+> builds both frontends, hosts the tenant app as a demo site on its own CloudFront origin (`TenantDemoUrl` output), and
+> writes both `config.js` files pointing at each other (uncached, invalidated). Push to `qa` deploys it; no manual
+> config edits needed. The steps below remain the reference for hosting the tenant app anywhere else.
+
 ## Problem and change
 
 The deployed admin config currently sends Open workspace to http://127.0.0.1:5173/. The local tenant receiver previously trusted only its build-time VITE_ADMIN_PORTAL_URL, defaulting to http://127.0.0.1:5174/. A message from the hosted admin is therefore rejected and the preview times out. This is separate from configuration JSON upload to S3.

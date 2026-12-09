@@ -13,12 +13,15 @@ import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import type { Construct } from 'constructs';
-import { CONFIG_UPLOAD_PATH, configJs, type PortalSettings } from './config.js';
+import { CONFIG_UPLOAD_PATH, configJs, tenantConfigJs, type PortalSettings } from './config.js';
+import { TenantDemoSite } from './tenant-demo-site.js';
 
 export interface PeakAdminStackProps extends StackProps {
   stage: string;
   /** The portal's Vite build output (services/peak/frontend/dist). */
   distDir: string;
+  /** The tenant HRMS frontend's build output (services/hrms-core/frontend/dist), hosted as a shared demo. */
+  tenantDistDir: string;
   settings: PortalSettings;
   /** Optional custom domain, e.g. admin.peakhrms.example. Needs certificateArn too. */
   domainName?: string;
@@ -31,11 +34,12 @@ export interface PeakAdminStackProps extends StackProps {
  * Hashed files under assets/ are cached for a year; index.html and config.js are never cached and are invalidated on deploy.
  * /api/configuration-uploads (Lambda behind a throttled HTTP API, same address) hands out pre-signed S3 POSTs so the portal
  * can save each group's configuration JSON to a private, versioned bucket without any AWS credentials in the browser.
+ * A second S3 + CloudFront site hosts a demo copy of the tenant HRMS frontend for Open workspace (TenantDemoSite).
  */
 export class PeakAdminStack extends Stack {
   constructor(scope: Construct, id: string, props: PeakAdminStackProps) {
     super(scope, id, props);
-    const { distDir, settings, domainName, certificateArn, stage } = props;
+    const { distDir, tenantDistDir, settings, domainName, certificateArn, stage } = props;
 
     const indexFile = join(distDir, 'index.html');
     if (!existsSync(indexFile)) {
@@ -72,6 +76,10 @@ export class PeakAdminStack extends Stack {
         customHeaders: [{ header: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()', override: true }],
       },
     });
+
+    // ---- Demo tenant HRMS frontend (Open workspace target). Its config.js gets this portal's address, and the portal's
+    // config.js gets its address, both filled in at deploy time, unless tenantPreviewUrl is set explicitly.
+    const tenantDemo = new TenantDemoSite(this, 'TenantDemo', { stage, distDir: tenantDistDir, headers });
 
     // ---- Group configuration uploads: the portal saves each group's configuration JSON here, through a pre-signed POST.
     // Private, encrypted, versioned (every save is kept as a version), kept if the stack is deleted.
@@ -169,10 +177,12 @@ export class PeakAdminStack extends Stack {
     });
 
     // 2) index.html and this environment's config.js: never cached, deployed after the files they point to, then invalidated.
+    const portalUrl = `https://${domainName || distribution.distributionDomainName}/`;
+    const tenantPreviewUrl = settings.tenantPreviewUrl || tenantDemo.url;
     const entry = new s3deploy.BucketDeployment(this, 'DeployEntry', {
       sources: [
         s3deploy.Source.data('index.html', readFileSync(indexFile, 'utf8')),
-        s3deploy.Source.data('config.js', configJs(settings, { configUploadUrl: CONFIG_UPLOAD_PATH })),
+        s3deploy.Source.data('config.js', configJs({ ...settings, tenantPreviewUrl }, { configUploadUrl: CONFIG_UPLOAD_PATH })),
       ],
       destinationBucket: bucket,
       cacheControl: [s3deploy.CacheControl.fromString('no-cache')],
@@ -183,10 +193,14 @@ export class PeakAdminStack extends Stack {
     });
     entry.node.addDependency(assets);
 
-    new CfnOutput(this, 'PortalUrl', { value: `https://${domainName || distribution.distributionDomainName}/` });
+    tenantDemo.deployEntry(tenantConfigJs(portalUrl));
+
+    new CfnOutput(this, 'PortalUrl', { value: portalUrl });
+    new CfnOutput(this, 'TenantDemoUrl', { value: tenantDemo.url });
     new CfnOutput(this, 'DistributionDomainName', { value: distribution.distributionDomainName });
     new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
     new CfnOutput(this, 'BucketName', { value: bucket.bucketName });
+    new CfnOutput(this, 'TenantDemoBucketName', { value: tenantDemo.bucket.bucketName });
     new CfnOutput(this, 'ConfigBucketName', { value: configBucket.bucketName });
   }
 }

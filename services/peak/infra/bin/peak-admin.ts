@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // CDK app for the Peak admin portal. Deploys to Peak's own AWS account only (never a client account).
-//   npm run deploy -- -c stage=prod -c tenantPreviewUrl=https://... [-c portalMetricsUrl=...] [-c domainName=... -c certificateArn=...]
+//   npm run deploy -- -c stage=prod [-c tenantPreviewUrl=https://...] [-c portalMetricsUrl=...] [-c domainName=... -c certificateArn=...]
 import { fileURLToPath } from 'node:url';
 import { App, Tags } from 'aws-cdk-lib';
 import { portalSettings } from '../lib/config.js';
@@ -24,6 +24,7 @@ if (signedIn && signedIn !== account) {
 new PeakAdminStack(app, `PeakAdminPortal-${stage}`, {
   stage,
   distDir: fileURLToPath(new URL('../../frontend/dist', import.meta.url)),
+  tenantDistDir: fileURLToPath(new URL('../../../hrms-core/frontend/dist', import.meta.url)),
   settings: portalSettings(context('tenantPreviewUrl'), context('portalMetricsUrl')),
   domainName: context('domainName') || undefined,
   certificateArn: context('certificateArn') || undefined,
@@ -32,7 +33,7 @@ new PeakAdminStack(app, `PeakAdminPortal-${stage}`, {
     // Fixed in cdk.json, not taken from the profile. us-east-1: CDK is bootstrapped there, and CloudFront certificates live there.
     region: context('peakRegion') || 'us-east-1',
   },
-  description: `Peak admin portal (${stage}): S3 + CloudFront`,
+  description: `Peak admin portal + demo tenant app (${stage}): S3 + CloudFront`,
 });
 
 Tags.of(app).add('service', 'peak-admin-portal');
