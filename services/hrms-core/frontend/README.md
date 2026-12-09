@@ -1,8 +1,12 @@
 # Peak HRMS tenant frontend
 
-Updated **2026-12-07** (Asia/Kolkata). Active integration branch: **codex/admin-tenant-demo-handoff**.
+## Hosted workspace configuration — 2026-12-09
 
-**Frontend only: no backend APIs, authentication, first-run, invitation delivery, S3 Publish, database or Docker changes. No main/QA merge or PR.**
+Local defaults remain admin **5174** -> tenant **5173**. A hosted tenant must set public/config.js to window.__PEAK_TENANT_CONFIG__ = { adminPortalUrl: 'https://YOUR-ADMIN-DOMAIN/' }; the admin deployment must set its existing tenantPreviewUrl to the real tenant frontend URL. Runtime config overrides VITE_ADMIN_PORTAL_URL. Hosted pages no longer silently default to a local peer. For the current CloudFront admin and an intentional local tenant test, see [Ranjit's deployment instructions](../../peak/frontend/docs/HOSTED_WORKSPACE_DEPLOYMENT.md). No production tenant URL has been invented or deployed. Feature-branch publication and a draft PR were authorized on 2026-12-09; no QA/main merge or deployment is included. The demo bridge remains a frontend preview.
+
+Updated **2026-12-09** (Asia/Kolkata). Active integration branch: **codex/admin-tenant-demo-handoff**.
+
+**The tenant company-setup screens remain frontend-only: no company API, real authentication/first-run, invitation delivery or database connection. The separate admin portal has S3 configuration upload. Draft PR #8 targets QA for frontend review; it has not been merged. This documentation task changes no backend, QA/main or application behavior.**
 
 Port **5173 is the tenant HRMS app**. The old platform console is removed. Port **5174 is the only Peak admin portal**, in the independent services/peak/frontend package. This integration branch includes both services; the earlier codex/company-setup-hierarchy-employees and features/p_admin_portal branches remain preserved.
 
@@ -32,13 +36,15 @@ See the [demo bridge handoff](../../peak/frontend/docs/DEMO_WORKSPACE_HANDOFF.md
 
 ## Company setup and employee onboarding
 
+Send backend integrators the focused [Ten-step company setup handoff](COMPANY_SETUP_10_STEP_HANDOFF.md), updated **2026-12-09**. It is dedicated to the in-app ten-step wizard: each step has its GUI workflow, exact fields, required/optional behavior, button actions, validation, local data and backend handoff. It also covers shared navigation, Masters, local progress versus review, RID mapping, bulk/per-resource save strategy and acceptance checks. **The ten-step wizard remains frontend-only; the separate admin portal’s S3 configuration upload does not connect these screens to company APIs.**
+
 Phases 6–7 remain implemented: nested legal companies and same-company outlets, stable parent IDs, cycle/orphan validation, searchable hierarchy/review, individual employee creation and CSV import sharing numbering/validation/records. Hotel Vivek Add employee and Import open the correct screens. See [Phase 6–7 handoff](PHASE6_7_HANDOFF.md) for fields, parent-to-RID mapping, module scope and backend dependencies.
 
 Step 10's **Download setup JSON** still exports the selected tenant's ten-step setup using peak-hrms.setup-preview. No backend client or go-live is created. Export Excel to CSV before import; validation, correction and record creation are local. The separate sensitive-field/history/effective-date Jira work is not claimed complete.
 
 ## Persistence and retired previews
 
-- The admin portal owns its separate sample/configuration localStorage on **5174**. Six-step onboarding and invitations now live there; it previews/copies configuration JSON and does not automatically download or publish it.
+- The admin portal owns its separate sample/configuration localStorage on **5174**. Six-step onboarding and invitation previews live there; saving configuration also uploads JSON to S3 when its upload endpoint is configured. That separate upload does not persist ten-step company setup or provision a tenant.
 - The bridge stores only the selected projected configuration in this tab's **sessionStorage**, key peak-tenant-demo-handoff-v1. Reload restores branding and returns to role selection. This cache contains no employee/module records or authentication secrets.
 - New-group setup, operational records and role sessions remain React state and reset on reload. Reopen through the portal for updated branding/configuration. There is no ongoing two-way sync.
 - Hotel Vivek keeps its sample setup under the existing peak-tenant-onboarding-v3 localStorage key. It is not applied to other tenant IDs.
@@ -64,6 +70,37 @@ The generator reads backend Git objects at `5b947926723c150c0285fe4d0c61c1dad488
 The separate frontend-alignment companion embeds its data and SVG renderer, so its diagrams and filters do not need a runtime CDN. Google Fonts is optional; system fonts are used when unavailable. The original-format update preserves the source file's Mermaid CDN and font imports instead. Both references separate deployed client configuration, nested legal entities and frontend-only module collections, and mark effective-date/reason forms, history views and consistent sensitive-value masking as pending Jira work.
 
 ## Change log
+
+### 2026-12-09 — Authorized draft PR delivery after latest QA sync
+
+Fetched latest origin/qa 7af4b6764ecf2647758aeaadb4640bffa9402203 and incorporated its history into codex/admin-tenant-demo-handoff (d14d440). QA matched the source tree used to implement this change. The user authorized the feature-branch commit/push and draft PR with detailed runtime/deployment instructions; no direct QA/main commit, merge into QA/main, automerge or deployment. Both frontend README change entries, deployment instructions, PR rationale and detailed ten-step handoff are included. Application code did not change during this synchronization; the previously recorded passing tests/builds and local browser verification still apply.
+
+### 2026-12-09 — Deployment-time trusted admin URL for workspace handoff
+
+Added public/config.js (window.__PEAK_TENANT_CONFIG__.adminPortalUrl) and src/runtimeConfig.js; index.html loads this public config before the app module. Runtime settings override the existing VITE_ADMIN_PORTAL_URL build fallback. src/useDemoWorkspace.js now resolves the configured portal inside the handoff flow, reports missing/invalid configuration without crashing the whole app, and gives exact-origin recovery guidance. Both independent demoWorkspaceProtocol.js copies resolve local defaults only on local pages, validate peer URL shape/HTTPS and retain all existing origin/window/protocol/request/tenant checks. The local Hotel Vivek handoff and role picker still work; no server authentication is implied.
+
+Added tests/workspace-config.test.mjs for runtime precedence, local versus hosted configuration and invalid URLs. **All 37 tenant tests and the production build passed; the admin's 26 tests and build passed.** Browser testing verified local admin-to-tenant handoff; hosted deployment and the hosted-to-local cross-origin browser retest require the correct runtime config. No live S3 upload was run for this fix.
+
+See [Ranjit's deployment handoff](../../peak/frontend/docs/HOSTED_WORKSPACE_DEPLOYMENT.md) for actual URLs, two-service deployment, config.js caching and controlled hosted-to-local testing. The tenant .env.example and shared demo guide are updated. The admin's separate branding UI now limits logos to 128 KB against the existing 256 KB JSON limit; no tenant company-setup fields or backend files changed. The detailed ten-step documentation is preserved and included in the authorized handoff. On 2026-12-09 the user authorized commit, feature-branch push and a draft PR to QA after synchronising latest QA 7af4b67 into the feature branch. No QA/main merge or deployment is included.
+
+
+### 2026-12-09 — Expand the dedicated ten-step GUI and backend handoff
+
+- Rewrote COMPANY_SETUP_10_STEP_HANDOFF.md to cover only the in-app company wizard. Removed unrelated onboarding/deployment material.
+- Added one detailed section for each of the ten screens: navigation, captured fields/keys, required inputs, options, buttons, current validation/state updates and backend integration responsibilities. Included exact local Step 10 blocker rules and JSON-export behavior.
+- Documented implementation gaps visible in the handlers: Save & continue only navigates, bank save discards the full account number, invitations/resends are local previews, holiday coverage is a boolean, Copy last year copies loaded rows forward, and sidebar/review completion can differ.
+- Added the Masters drawer, source map, per-resource versus aggregate save choice, identity/RID/error/history/approval rules and a backend acceptance checklist.
+- Validation: inspected the actual form/action/helper source; verified ten ordered step sections and every relative source link; checked the guide contains no unrelated onboarding flow; git diff --check passed. Documentation only: no application tests/build/server or live API verification was run. No backend/application change, commit, push, PR update or merge.
+
+
+### 2026-12-09 — Focused ten-step company setup handoff
+
+- Added COMPANY_SETUP_10_STEP_HANDOFF.md for the backend teammate, separating the ten-step tenant wizard from six-step admin configuration/S3 upload and first-run.
+- Documented all ten screens/collections, source files, preview persistence/export, parent-ID-to-RID mapping, employee integration, candidate API paths, bulk-submit contract, review/go-live behavior and outstanding effective-date/history/masking work. Endpoint availability must be verified against the target backend OpenAPI.
+- Updated this README's current scope/persistence notes to distinguish the separate admin S3 upload from unconnected company setup; recorded the existing draft PR without merging or updating it.
+- Validation: inspected wizard/bootstrap/export/employee/hierarchy code and prior handoffs; found no API calls in the reviewed wizard/helper files; verified 11 local source references and four document links; git diff --check passed. No tests/build/server/live API calls were run because this task changes documentation only.
+- No frontend behavior, backend, database, infrastructure, QA/main, commit, push, PR update or merge changes.
+
 
 ### 2026-12-07 — Keep all client navigation inside its workspace
 
