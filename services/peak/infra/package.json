@@ -7,7 +7,9 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "build:web": "npm --prefix ../frontend ci && npm --prefix ../frontend test && npm --prefix ../frontend run build",
+    "build:web": "npm run build:portal && npm run build:tenant",
+    "build:portal": "npm --prefix ../frontend ci && npm --prefix ../frontend test && npm --prefix ../frontend run build",
+    "build:tenant": "npm --prefix ../../hrms-core/frontend ci && npm --prefix ../../hrms-core/frontend test && npm --prefix ../../hrms-core/frontend run build",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
     "synth": "cdk synth",

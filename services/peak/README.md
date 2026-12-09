@@ -5,5 +5,5 @@ Deployed to Peak's AWS account only, never into a client's account. It talks to 
 published APIs, never their databases.
 
 - `frontend/` - the admin portal (port 5174 locally).
-- `infra/` - AWS CDK: hosts the portal on S3 + CloudFront in Peak's account.
+- `infra/` - AWS CDK: hosts the portal, plus a demo copy of the tenant app for Open workspace, on S3 + CloudFront in Peak's account.
 - `backend/` - not built yet.
