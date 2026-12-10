@@ -1,4 +1,16 @@
-# Peak HRMS frontend demo
+# Peak HRMS
+
+| Part | Folder | Run |
+|---|---|---|
+| Peak admin portal (tenants, S3 upload, invites) | `services/peak/` | see `services/peak/frontend/README.md` (port 5174) |
+| Tenant HRMS app (ten-step company setup) | `services/hrms-core/frontend/` | `npm --prefix services/hrms-core/frontend run dev` (port 5173) |
+| HRMS API (company setup, employees) | `services/hrms-core/backend/` + `services/hotel_vivek_backend/` | `docker compose up --build -d` (port 8000), see `RUN-LOCALLY.md` |
+
+**Frontend ↔ backend:** the tenant app's company setup sends one request at the last step (`POST /api/setup/wizard/submit`);
+how to run both together: [docs/integration/RUN-FRONTEND-WITH-BACKEND.md](docs/integration/RUN-FRONTEND-WITH-BACKEND.md).
+Rules: synthetic data only on laptops; real client data only in QA/production. Never commit real data.
+
+# Frontend history
 
 ## 2026-12-09 — QA synchronization and authorized draft PR handoff
 
