@@ -66,6 +66,11 @@ export function submitSetup(snapshot, { save = false, ...opts } = {}) {
     .then(({ data }) => data);
 }
 
+// PEAKHRMS-221: what is saved on the server, in the wizard's own shape (empty lists before the first save).
+export function loadSetup(opts = {}) {
+  return request('/api/setup/wizard', { ...opts, method: 'GET' }).then(({ data }) => data);
+}
+
 export function goLive(goLiveDate, opts = {}) {
   return request('/api/setup/go-live', { ...opts, method: 'POST', body: { go_live_date: goLiveDate, note: 'Company setup wizard' } })
     .then(({ data }) => data);

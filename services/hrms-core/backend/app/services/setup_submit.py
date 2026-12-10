@@ -25,6 +25,7 @@ from .. import models as m
 from ..core import access, engine
 from ..core.audit import record
 from ..core.context import Ctx
+from ..core.records import model, plain
 from ..core.schemas import create_schema, split_create
 from ..core.specs import SPECS
 from . import employee_import
@@ -125,13 +126,19 @@ class _Run:
         self.errors: list[dict] = []
         self.skipped: list[dict] = []
         self.created: dict[str, int] = {}
+        self.updated: dict[str, int] = {}
+        self.unchanged: dict[str, int] = {}
 
     def make(self, key: str, body: dict, step: str, item: str) -> Optional[Any]:
-        """Create one record through the normal rules. Returns the row, or None (and an error) when refused."""
+        """Create one record through the normal rules, or - when the setup was saved before (PEAKHRMS-221) -
+        change the record that is already there. Returns the row, or None (and an error) when refused."""
         clean = {k: v for k, v in body.items() if not _blank(v)}
         clean.setdefault("valid_from", self.start)
         try:
             data, vf, vt, reason = split_create(create_schema(key).model_validate(clean).model_dump())
+            existing = _existing(self.ctx, SPECS[key], data)
+            if existing is not None:
+                return self._update(key, existing, data, clean)
             row = engine.create(self.ctx, SPECS[key], data, vf, vt, reason or "Company setup wizard")
         except ValidationError as e:
             msg = "; ".join(f"{'.'.join(str(p) for p in x['loc'])}: {x['msg']}" for x in e.errors())
@@ -143,8 +150,49 @@ class _Run:
         self.created[key] = self.created.get(key, 0) + 1
         return row
 
+    def _update(self, key: str, row: Any, data: dict, sent: dict) -> Any:
+        """Saved again: change only the fields the wizard sent that differ, from today (a new version; history is kept)."""
+        spec = SPECS[key]
+        cur = plain(spec, row)
+        updates = {k: v for k, v in data.items() if k in sent and k in cur and v is not None and _differs(cur.get(k), v)}
+        if updates:
+            changed, _pending = engine.change(self.ctx, spec, row.rid, updates, None, "Company setup wizard (saved again)")
+            self.updated[key] = self.updated.get(key, 0) + 1
+            return changed if changed is not None else row
+        self.unchanged[key] = self.unchanged.get(key, 0) + 1
+        return row
+
     def skip(self, step: str, item: str, why: str) -> None:
         self.skipped.append({"step": step, "item": item, "message": why})
+
+
+# Records without a code are matched on these fields when the setup is saved again
+MATCH_KEYS = {"entity-signatories": ("legal_entity_rid", "name"), "bank-accounts": ("legal_entity_rid", "purpose")}
+
+
+def _differs(old: Any, new: Any) -> bool:
+    if isinstance(old, (list, tuple)) or isinstance(new, (list, tuple)):
+        return list(old or []) != list(new or [])
+    if old is None:
+        return True
+    return str(old).strip().lower() != str(new).strip().lower() if isinstance(new, str) else old != new
+
+
+def _existing(ctx: Ctx, spec: Any, data: dict) -> Optional[Any]:
+    """The record already saved for this wizard item (its current version), or None."""
+    md = model(spec)
+    if spec.code_field and data.get(spec.code_field):
+        keys = {spec.code_field: data[spec.code_field]}
+    else:
+        names = MATCH_KEYS.get(spec.key) or next(iter(spec.unique_fields or spec.unique_overlap), None)
+        if not names:
+            return None
+        keys = {k: data.get(k) for k in names}
+    conds = [md.client_id == ctx.client_id, md.valid_to.is_(None)]
+    for k, v in keys.items():
+        col = getattr(md, k)
+        conds.append(col.is_(None) if v is None else (func.lower(col) == str(v).strip().lower() if isinstance(v, str) else col == v))
+    return ctx.db.scalar(select(md).where(*conds).order_by(md.valid_from.desc()).limit(1))
 
 
 def _state(ctx: Ctx, name: Optional[str]) -> Optional[int]:
@@ -370,7 +418,10 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
         run.make("designations", {"code": x.get("code"), "title": x.get("name"), "job_family": x.get("department")}, "Designations", str(x.get("code")))
     for t in cs.get("employmentTypes") or []:
         name = t if isinstance(t, str) else (t or {}).get("name", "")
-        code = (t.get("code") if isinstance(t, dict) else None) or EMPLOYMENT.get(str(name).lower(), _code(str(name), 4))
+        et = model(SPECS["employment-types"])  # saved again (PEAKHRMS-221): the screens send names, so keep the code already saved
+        same_name = ctx.db.scalar(select(et.code).where(et.client_id == ctx.client_id, et.valid_to.is_(None),
+                                                        func.lower(et.name) == str(name).strip().lower()).limit(1))
+        code = (t.get("code") if isinstance(t, dict) else None) or same_name or EMPLOYMENT.get(str(name).lower(), _code(str(name), 4))
         run.make("employment-types", {"code": code, "name": name}, "Employment types", code)
 
     # ---- step 6: employee numbering
@@ -403,8 +454,11 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
     all_sites = sorted({*sites.values(), *(o.location_rid for o in made.values() if o.location_rid)})
     for year, hols in sorted(by_year.items()):
         covered = bool(cs.get("holidayCoverage")) and bool(all_sites)
-        run.make("holiday-calendars", {"code": f"HOL{year}", "name": f"Holidays {year}", "year": year, "holidays": hols,
-                                       "location_rids": all_sites if covered else None}, "Holidays", f"HOL{year}")
+        hc = model(SPECS["holiday-calendars"])  # saved again (PEAKHRMS-221): keep the year's one calendar if it has another code
+        codes = ctx.db.scalars(select(hc.code).where(hc.client_id == ctx.client_id, hc.valid_to.is_(None), hc.year == year)).all()
+        code = f"HOL{year}" if f"HOL{year}" in codes or len(codes) != 1 else codes[0]
+        run.make("holiday-calendars", {"code": code, "name": f"Holidays {year}", "year": year, "holidays": hols,
+                                       "location_rids": all_sites if covered else None}, "Holidays", code)
         if not covered:
             run.skip("Holidays", f"HOL{year}", "calendar saved but not applied to any site ('Apply to all outlets' was not ticked)")
     for s in cs.get("shifts") or []:
@@ -459,7 +513,7 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
 
     saved = not dry_run and not run.errors
     if saved:
-        record(ctx, "create", "setup-wizard", None, None, {"created": run.created, "effective_from": start.isoformat()}, "Company setup wizard submit")
+        record(ctx, "create", "setup-wizard", None, None, {"created": run.created, "updated": run.updated, "effective_from": start.isoformat()}, "Company setup wizard submit")
         ctx.db.commit()
     else:
         ctx.db.rollback()
@@ -470,4 +524,4 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
     else:
         message = "Saved."
     return {"dry_run": dry_run, "saved": saved, "message": message, "effective_from": start, "created": run.created,
-            "errors": run.errors, "left_for_client": run.skipped, "review": review}
+            "updated": run.updated, "unchanged": run.unchanged, "errors": run.errors, "left_for_client": run.skipped, "review": review}

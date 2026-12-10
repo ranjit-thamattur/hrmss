@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 
 from ..core.audit import jsonable
 from ..deps import C
-from ..services import setup_submit
+from ..services import setup_load, setup_submit
 
 router = APIRouter(tags=["10 Review and go live"])
 
@@ -35,6 +35,11 @@ EXAMPLE = {
         "weeklyOffs": [{"code": "SUN", "name": "Every Sunday", "days": ["sunday"]}],
     },
 }
+
+
+@router.get("/api/setup/wizard", summary="Load the saved setup in the wizard's own shape (empty lists when nothing is saved yet)")
+def load(ctx: C) -> Any:
+    return jsonable(setup_load.load(ctx))
 
 
 @router.post("/api/setup/wizard/submit", summary="Final step of the wizard: check (dry_run) or save the whole setup in one go")

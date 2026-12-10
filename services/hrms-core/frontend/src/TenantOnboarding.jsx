@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createSetupExport, downloadSetupExport } from './tenantSetupExport.js';
-import { apiSettings } from './hrmsApi.js';
+import { apiSettings, saveToken, savedToken, wizardStepFor } from './hrmsApi.js';
+import { emptyServerSetup, fetchServerSetup, saveToServer, serverMode } from './serverSetup.js';
+import { ServerErrors, ServerSetupGate } from './ServerSetupGate.jsx';
 import { BackendSetupPanel } from './BackendSetupPanel.jsx';
 import { parseCsvRecords, serializeCsvRecords, validateEmployeeCsv } from './tenantImport.js';
 import { addEmployeeRecords } from './employeeOnboarding.js';
@@ -318,6 +320,8 @@ export function createTenantSetup(group) {
 }
 
 export function loadHotelSetup() {
+  // PEAKHRMS-221: with the HRMS server on, start empty; the screen then loads what the database holds.
+  if (serverMode()) return normalizeHierarchy(emptyServerSetup());
   try {
     const saved = JSON.parse(localStorage.getItem('peak-tenant-onboarding-v3')) || seed;
     // Older previews had simulated spreadsheet counters, not saved employee rows.
@@ -350,14 +354,50 @@ export function TenantOnboarding({ onExit, group, value, onChange, initialStep =
   const [mastersOpen, setMastersOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [savedAt, setSavedAt] = useState('Saved just now');
+  // PEAKHRMS-221: read the setup from the database, save it there at every step
+  const server = serverMode();
+  const [signedIn, setSignedIn] = useState(() => Boolean(savedToken()));
+  const [sync, setSync] = useState(server ? 'loading' : 'off');
+  const [syncMessage, setSyncMessage] = useState('');
+  const [serverErrors, setServerErrors] = useState([]);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const apply = next => { const normalized = normalizeHierarchy(next); if (onChange) onChange(normalized); else setLocalData(normalized); };
+  const lostSession = error => { if (error?.status === 401) { saveToken(''); setSignedIn(false); return true; } return false; };
+  const loadFromServer = () => {
+    if (!server) return;
+    if (!signedIn) { setSync('signin'); return; }
+    setSync('loading');
+    fetchServerSetup(dataRef.current)
+      .then(fresh => { apply(fresh); setSync('ready'); setSavedAt(fresh.savedOnServer ? 'Loaded from the database' : 'Nothing saved yet'); })
+      .catch(error => { if (lostSession(error)) { setSync('signin'); return; } setSyncMessage(error?.message || ''); setSync('error'); });
+  };
+  useEffect(loadFromServer, [server, signedIn]);
+  const saveStep = async () => {
+    const advance = () => { if (step < 10) setStep(step + 1); else notify('Review complete'); };
+    if (!server) { advance(); return; }
+    if (sync === 'saving') return;
+    if (!data.entities.length) { notify('Add at least one company before saving.'); return; }
+    setSync('saving'); setServerErrors([]); setSavedAt('Saving to the database…');
+    try {
+      const snapshot = createSetupExport(group, { ...data, categories: data.categories || categoryDefaults }, []);
+      const { result, data: fresh } = await saveToServer(snapshot, data);
+      if (!result.saved) { setServerErrors(result.errors || []); setSavedAt('Not saved'); notify(`Not saved: ${(result.errors || []).length} problem(s)`); setSync('ready'); return; }
+      apply(fresh); setSync('ready'); setSavedAt('Saved to the database'); notify('Saved to the database'); advance();
+    } catch (error) {
+      if (lostSession(error)) { setSync('signin'); notify('Please sign in again'); return; }
+      setSync('ready'); setSavedAt('Not saved'); notify(error?.message || 'Could not reach the HRMS server');
+    }
+  };
 
   useEffect(() => {
+    if (server) return undefined;
     if (group) { setSavedAt('In this session'); return undefined; }
     const timer = setTimeout(() => { localStorage.setItem('peak-tenant-onboarding-v3', JSON.stringify(data)); setSavedAt('Saved just now'); }, 250);
     return () => clearTimeout(timer);
   }, [data]);
   useEffect(() => { if (!toast) return undefined; const timer = setTimeout(() => setToast(''), 2600); return () => clearTimeout(timer); }, [toast]);
-  useEffect(() => { if (!group) setSavedAt('Saving…'); }, [data]);
+  useEffect(() => { if (!group && !server) setSavedAt('Saving…'); }, [data]);
 
   const completion = useMemo(() => [
     data.entities.length > 0 && data.entities.every((item) => item.signatories.length > 0),
@@ -439,5 +479,5 @@ export function TenantOnboarding({ onExit, group, value, onChange, initialStep =
   }
   const [title, description, StepIcon] = steps[step - 1];
 
-  return <div className={`tenant-onboarding ${group ? 'tenant-onboarding--branded' : ''}`} style={group ? { '--setup-accent': group.accent } : undefined}><div className="ob-top"><div className="ob-tenant"><span className="ob-tenant__mark">{group?.logo ? <img src={group.logo} alt={`${group.name} logo`} /> : <Building2 size={18} />}</span><div><strong>{group?.name || 'Hotel Vivek Group'}</strong><small>Tenant code · {group?.code || 'HV'}</small></div><ChevronDown size={14} /></div><div className="ob-top__center"><span className="ob-live-dot" />Setup workspace <Pill tone="violet">Draft</Pill></div><div className="ob-top__actions"><span className="ob-save-state"><Check size={13} />{savedAt}</span><Btn icon={Settings2} onClick={() => setMastersOpen(true)}>Masters</Btn><Btn onClick={onExit}>Save & exit</Btn></div></div><div className="ob-body"><aside className="ob-rail"><div className="ob-progress"><div><span>Tenant setup</span><strong>{progress}%</strong></div><div><i style={{ width: `${progress}%` }} /></div><small>{completion.filter(Boolean).length} of 10 sections ready</small></div><nav>{steps.map(([label, sub, Icon], index) => <button key={label} className={`${step === index + 1 ? 'active' : ''} ${completion[index] ? 'done' : ''}`} onClick={() => setStep(index + 1)}><span>{completion[index] ? <Check size={14} /> : <Icon size={15} />}</span><div><strong>{index + 1}. {label}</strong><small>{sub}</small></div>{step === index + 1 && <ChevronRight size={14} />}</button>)}</nav><div className="ob-rail__help"><CircleHelp size={17} /><div><strong>Need help?</strong><p>Setup guidance is contextual and never changes your data.</p></div></div></aside><main className="ob-main"><header className="ob-step-head"><div className="ob-step-head__icon"><StepIcon size={21} /></div><div><p>Step {step} of 10</p><h2>{title}</h2><span>{description}</span></div><div className="ob-step-head__actions"><Btn icon={ChevronLeft} disabled={step === 1} onClick={() => setStep(step - 1)}>Back</Btn><Btn primary onClick={() => step < 10 ? setStep(step + 1) : notify('Review complete')} >{step === 10 ? 'Review complete' : 'Save & continue'}<ChevronRight size={15} /></Btn></div></header><div className="ob-main__content">{content}</div></main></div>{toast && <div className="ob-toast"><CheckCircle2 size={17} /><span>{toast}</span></div>}<Modal model={modal} close={() => setModal(null)} />{mastersOpen && <MastersDrawer {...common} close={() => setMastersOpen(false)} />}</div>;
+  return <div className={`tenant-onboarding ${group ? 'tenant-onboarding--branded' : ''}`} style={group ? { '--setup-accent': group.accent } : undefined}><div className="ob-top"><div className="ob-tenant"><span className="ob-tenant__mark">{group?.logo ? <img src={group.logo} alt={`${group.name} logo`} /> : <Building2 size={18} />}</span><div><strong>{group?.name || 'Hotel Vivek Group'}</strong><small>Tenant code · {group?.code || 'HV'}</small></div><ChevronDown size={14} /></div><div className="ob-top__center"><span className="ob-live-dot" />Setup workspace <Pill tone="violet">Draft</Pill></div><div className="ob-top__actions"><span className="ob-save-state"><Check size={13} />{savedAt}</span><Btn icon={Settings2} onClick={() => setMastersOpen(true)}>Masters</Btn><Btn onClick={onExit}>Save & exit</Btn></div></div><div className="ob-body"><aside className="ob-rail"><div className="ob-progress"><div><span>Tenant setup</span><strong>{progress}%</strong></div><div><i style={{ width: `${progress}%` }} /></div><small>{completion.filter(Boolean).length} of 10 sections ready</small></div><nav>{steps.map(([label, sub, Icon], index) => <button key={label} className={`${step === index + 1 ? 'active' : ''} ${completion[index] ? 'done' : ''}`} onClick={() => setStep(index + 1)}><span>{completion[index] ? <Check size={14} /> : <Icon size={15} />}</span><div><strong>{index + 1}. {label}</strong><small>{sub}</small></div>{step === index + 1 && <ChevronRight size={14} />}</button>)}</nav><div className="ob-rail__help"><CircleHelp size={17} /><div><strong>Need help?</strong><p>Setup guidance is contextual and never changes your data.</p></div></div></aside><main className="ob-main"><header className="ob-step-head"><div className="ob-step-head__icon"><StepIcon size={21} /></div><div><p>Step {step} of 10</p><h2>{title}</h2><span>{description}</span></div><div className="ob-step-head__actions"><Btn icon={ChevronLeft} disabled={step === 1} onClick={() => setStep(step - 1)}>Back</Btn><Btn primary disabled={server && sync !== 'ready'} onClick={saveStep} >{sync === 'saving' ? 'Saving…' : step === 10 ? (server ? 'Save' : 'Review complete') : 'Save & continue'}<ChevronRight size={15} /></Btn></div></header><div className="ob-main__content">{server && sync !== 'ready' && sync !== 'saving' ? <ServerSetupGate state={sync} message={syncMessage} onSignedIn={() => setSignedIn(true)} onRetry={loadFromServer} ui={{ Btn, Section }} /> : <>{server && <ServerErrors errors={serverErrors} onFix={s => setStep(wizardStepFor(s))} ui={{ Btn, Section }} />}{content}</>}</div></main></div>{toast && <div className="ob-toast"><CheckCircle2 size={17} /><span>{toast}</span></div>}<Modal model={modal} close={() => setModal(null)} />{mastersOpen && <MastersDrawer {...common} close={() => setMastersOpen(false)} />}</div>;
 }

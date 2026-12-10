@@ -73,9 +73,33 @@ def test_submit_saves_the_whole_tree_in_one_go(app_client, admin):
     assert _codes(c, admin, "weekly-offs", "WZROT") == []  # skipped: no days given
     assert c.get("/api/branding").json()["display_name"] == "Demo People"
 
+    # PEAKHRMS-221: saving the same setup again is accepted, creates nothing and changes nothing
     again = c.post(URL, params={"dry_run": False}, json=wizard("WZ"), headers=admin)
-    assert again.status_code == 422 and again.json()["saved"] is False
+    assert again.status_code == 200 and again.json()["saved"] is True, again.text
+    assert again.json()["created"] == {} and again.json()["updated"] == {}
     assert len(_codes(c, admin, "outlets", "WZ-HOTEL")) == 1
+
+
+def test_saved_setup_loads_back_and_can_be_edited(app_client, admin):
+    """PEAKHRMS-221: the screens read the saved setup and save their edits over it."""
+    c = app_client
+    shape = c.get("/api/setup/wizard", headers=admin).json()  # the test database is shared, so it may hold earlier tests' setups
+    assert shape["format"] == "peak-hrms.setup-preview" and isinstance(shape["companySetup"]["entities"], list)
+    assert c.post(URL, params={"dry_run": False}, json=wizard("WL"), headers=admin).json()["saved"] is True
+    doc = c.get("/api/setup/wizard", headers=admin).json()
+    cs = doc["companySetup"]
+    assert doc["saved"] is True
+    assert {e["code"] for e in cs["entities"]} >= {"WLA"} and "WLG" not in {e["code"] for e in cs["entities"]}  # group node is the server's
+    cafe = next(o for o in cs["outlets"] if o["code"] == "WL-CAFE")
+    assert cafe["parentOutletId"] == "WL-HOTEL"
+    hotel = next(o for o in cs["outlets"] if o["code"] == "WL-HOTEL")
+    hotel["name"] = "Renamed hotel"
+    again = c.post(URL, params={"dry_run": False}, json={**doc, "group": wizard("WL")["group"]}, headers=admin)
+    assert again.status_code == 200 and again.json()["saved"] is True, again.text
+    # one outlet renamed; nothing new (the shared test database holds other tests' setups too, so only these are checked)
+    assert again.json()["updated"].get("outlets") == 1
+    assert not {"legal-entities", "outlets", "departments", "employment-types", "holiday-calendars"} & set(again.json()["created"])
+    assert _codes(c, admin, "outlets", "WL-HOTEL")[0]["name"] == "Renamed hotel"
 
 
 def test_one_bad_item_means_nothing_is_saved(app_client, admin):
