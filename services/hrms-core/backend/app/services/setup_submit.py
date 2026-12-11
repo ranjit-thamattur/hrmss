@@ -7,6 +7,10 @@ database transaction: all of it is saved, or none of it is.
   dry_run=True   check everything and show the result (counts, problems, review); nothing is saved
   dry_run=False  save, but only when there are no errors; any error -> nothing is saved
 
+Saving again is safe: records an earlier submit saved (same code, or same natural key) are reused, not duplicated, and only
+what is new is added (e.g. a company added under another one after the first save). Changed values of saved records are
+listed, not applied: a saved record is changed with an effective date and reason (PUT on its own endpoint).
+
 Each item still goes through the normal engine rules (codes unique, masters valid, entity tree, outlets),
 so the result is the same as entering the records one by one.
 Blank identifiers (PAN, registration numbers, bank accounts) are never invented: they are listed for the client.
@@ -24,7 +28,7 @@ from sqlalchemy import func, select
 from .. import models as m
 from ..core import access, engine
 from ..core.audit import record
-from ..core.context import Ctx
+from ..core.context import Ctx, current
 from ..core.schemas import create_schema, split_create
 from ..core.specs import SPECS
 from . import employee_import
@@ -119,17 +123,63 @@ def _employee_records(cs: dict) -> list[dict]:
     return list(cs.get("employees") or imp.get("importedRecords") or [])
 
 
+# Records without a code: what makes two of them "the same" when the wizard is saved again.
+NATURAL_KEYS = {
+    "entity-signatories": ("legal_entity_rid", "name"),
+    "department-entities": ("department_rid", "legal_entity_rid"),
+    "statutory-registrations": ("legal_entity_rid", "type", "state_rid"),
+    "bank-accounts": ("legal_entity_rid", "purpose", "ifsc"),
+}
+
+
+def _same(saved: Any, sent: Any) -> bool:
+    if isinstance(saved, (list, dict)) or isinstance(sent, (list, dict)):
+        return saved == sent
+    a, b = ("" if saved is None else str(saved)).strip().lower(), ("" if sent is None else str(sent)).strip().lower()
+    return a == b or (a.replace(".0", "") == b.replace(".0", ""))
+
+
 class _Run:
     def __init__(self, ctx: Ctx, start: date):
         self.ctx, self.start = ctx, start
         self.errors: list[dict] = []
         self.skipped: list[dict] = []
         self.created: dict[str, int] = {}
+        self.existing: dict[str, int] = {}
+
+    def find(self, key: str, body: dict) -> Optional[Any]:
+        """The saved record this item stands for, if it was saved by an earlier submit (same code, or same natural key)."""
+        spec = SPECS[key]
+        md = m.MODELS[key]
+        names = {f.name for f in spec.input_fields}
+        if "code" in names and not _blank(body.get("code")):
+            match = {"code": str(body["code"]).strip()}
+            if key == "master-items":
+                match["master_type"] = body.get("master_type")
+        else:
+            match = {k: body.get(k) for k in NATURAL_KEYS.get(key, ()) if k in names}
+            if not match:
+                return None
+        q = select(md).where(md.client_id == self.ctx.client_id, current(md, self.start))
+        for k, v in match.items():
+            col = getattr(md, k)
+            q = q.where(func.upper(col) == str(v).upper()) if k == "code" else q.where(col.is_(None) if v is None else col == v)
+        return self.ctx.db.scalars(q.limit(1)).first()
 
     def make(self, key: str, body: dict, step: str, item: str) -> Optional[Any]:
-        """Create one record through the normal rules. Returns the row, or None (and an error) when refused."""
+        """Create one record through the normal rules, unless an earlier submit already saved it (then that row is returned).
+        Returns the row, or None (and an error) when refused."""
         clean = {k: v for k, v in body.items() if not _blank(v)}
         clean.setdefault("valid_from", self.start)
+        old = self.find(key, clean)
+        if old is not None:
+            self.existing[key] = self.existing.get(key, 0) + 1
+            secret = {f.name for f in SPECS[key].input_fields if f.kind in ("secret", "secret_json")}
+            changed = [k for k, v in clean.items() if k not in secret and k not in ("valid_from", "valid_to", "change_reason")
+                       and hasattr(old, k) and not _same(getattr(old, k), v)]
+            if changed:
+                self.skip(step, item, f"already saved; not changed here ({', '.join(changed)}): edit a saved record with an effective date and reason")
+            return old
         try:
             data, vf, vt, reason = split_create(create_schema(key).model_validate(clean).model_dump())
             row = engine.create(self.ctx, SPECS[key], data, vf, vt, reason or "Company setup wizard")
@@ -166,6 +216,24 @@ def _category(ctx: Ctx, text: Optional[str]) -> Optional[str]:
     return code or str(text)  # unknown -> the engine refuses it with a readable message
 
 
+class _NothingNew(Exception):
+    pass
+
+
+def _person_saved(ctx: Ctx, row: dict) -> bool:
+    """An employee from the wizard that an earlier submit already saved (same name and the same phone or email)."""
+    first, last = str(row.get("first_name") or "").strip().lower(), str(row.get("last_name") or "").strip().lower()
+    phone, email = str(row.get("phone") or "").strip(), str(row.get("email") or "").strip().lower()
+    if not first or not (phone or email):
+        return False
+    p = m.Person
+    q = select(p.rid).where(p.client_id == ctx.client_id, p.is_active.is_(True), func.lower(p.first_name) == first,
+                            func.lower(func.coalesce(p.last_name, "")) == last)
+    q = q.where((p.phone == phone) | (func.lower(p.email) == email)) if phone and email else (
+        q.where(p.phone == phone) if phone else q.where(func.lower(p.email) == email))
+    return ctx.db.scalar(q.limit(1)) is not None
+
+
 def _branding(ctx: Ctx, group: dict, run: _Run) -> None:
     from datetime import datetime, timezone
 
@@ -181,6 +249,8 @@ def _branding(ctx: Ctx, group: dict, run: _Run) -> None:
         run.errors.append({"step": "Brand", "item": "branding", "message": str(e.errors()[0]["msg"])})
         return
     before = br._get(ctx.db)
+    if all(before.get(k) == v for k, v in want.items()):
+        return
     br._put(ctx.db, {**before, **want, "updated_at": datetime.now(timezone.utc).isoformat()})
     record(ctx, "change", "branding", None, {k: before.get(k) for k in want}, want)
 
@@ -436,10 +506,17 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
                     row[col] = v
                 elif not _blank(v):
                     dropped.add(k)
+            if _person_saved(ctx, row):
+                run.existing["employees"] = run.existing.get("employees", 0) + 1
+                continue
             rows_in.append(row)
         headers = sorted({k for r in rows_in for k in r})
         try:
+            if not rows_in:
+                raise _NothingNew
             rep = employee_import.import_rows(ctx, headers, [[r.get(h) for h in headers] for r in rows_in], dry_run)
+        except _NothingNew:
+            rep = {"people_imported": 0, "rejected_rows": []}
         except HTTPException as e:  # e.g. a required column missing in every record
             detail = e.detail.get("message") if isinstance(e.detail, dict) else e.detail
             run.errors.append({"step": "Employees", "item": f"{len(records)} records", "message": str(detail)})
@@ -458,16 +535,23 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
               "issues": [{"severity": i["severity"], "step": i["step"], "message": i["message"]} for i in rv["issues"]]}
 
     saved = not dry_run and not run.errors
+    new_records = sum(run.created.values())
     if saved:
-        record(ctx, "create", "setup-wizard", None, None, {"created": run.created, "effective_from": start.isoformat()}, "Company setup wizard submit")
+        if new_records:
+            record(ctx, "create", "setup-wizard", None, None, {"created": run.created, "effective_from": start.isoformat()},
+                   "Company setup wizard submit")
         ctx.db.commit()
     else:
         ctx.db.rollback()
     if run.errors:
         message = f"{len(run.errors)} problem(s): fix them and submit again. Nothing was saved."
+    elif not new_records:
+        message = "Nothing new: everything in the wizard is already saved."
     elif dry_run:
-        message = "Check passed. Nothing was saved (dry run): submit with dry_run=false to save."
+        message = f"Check passed: {new_records} new record(s) to save. Nothing was saved (dry run): submit with dry_run=false to save."
     else:
-        message = "Saved."
+        message = f"Saved {new_records} new record(s)."
+    if run.existing and not run.errors:
+        message += f" {sum(run.existing.values())} already saved earlier."
     return {"dry_run": dry_run, "saved": saved, "message": message, "effective_from": start, "created": run.created,
-            "errors": run.errors, "left_for_client": run.skipped, "review": review}
+            "already_saved": run.existing, "errors": run.errors, "left_for_client": run.skipped, "review": review}

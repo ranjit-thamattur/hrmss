@@ -26,7 +26,7 @@ open **View → Show Postman Console**.
 | **1.1** Check | Show the Body first: "Everything from the wizard's screens as one JSON: companies, sub-entities, sites, outlets at any depth, departments, shifts, numbering." Send: nothing saved, `created` counts, `left_for_client` (PAN, PF/ESI, bank accounts: the client enters them), `review`. |
 | **1.2** Check with a mistake | "One outlet has an unknown category: the error names that outlet, so the screen can show it on the right step." |
 | **1.3** Submit | "One request, one transaction: all saved, or nothing." |
-| **1.4** Submit again | "422, nothing duplicated: a double click is harmless." |
+| **1.4** Submit again | "Nothing new, nothing duplicated: saving again only ever adds what is new." |
 | **2.1** Review | Open `structure`: group → companies → sub-entities; outlets nested (hotel → café → kiosk), each with its site. Blockers: PAN, salary account. |
 | **2.4 / 2.5** Sites, outlets | "One site holds outlets of two companies (for Hotel Vivek: Yaal Catering, Desiway and CPU on Hotel Vivek's premises)." |
 | **2.11** Audit | "Who saved what, and when; nobody can edit it." |

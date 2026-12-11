@@ -81,8 +81,8 @@ def build(doc: dict, title: str) -> dict:
                     tests=ev("[200]", PRINT, f"pm.test('problem found', () => pm.expect({J}.errors.length).to.be.above(0));")),
                 req("1.3 Submit (dry_run=false): all or nothing", "POST", submit, doc, query={"dry_run": "false"},
                     tests=ev("[200]", PRINT, f"pm.test('saved', () => pm.expect({J}.saved).to.eql(true));")),
-                req("1.4 Submit again: refused, nothing duplicated (422)", "POST", submit, doc, query={"dry_run": "false"},
-                    tests=ev("[422]", f"pm.test('not saved', () => pm.expect({J}.saved).to.eql(false));")),
+                req("1.4 Submit again: nothing duplicated (only new records are ever added)", "POST", submit, doc, query={"dry_run": "false"},
+                    tests=ev("[200]", PRINT, f"pm.test('nothing new created', () => pm.expect({J}.created).to.eql({{}}));")),
             ]},
             {"name": "2. Check the result", "item": [
                 req("2.1 Review: the whole tree (any depth), blockers, warnings", "GET", "/api/setup/review"),

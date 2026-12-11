@@ -261,7 +261,7 @@
           ]
         },
         {
-          "name": "1.4 Submit again: refused, nothing duplicated (422)",
+          "name": "1.4 Submit again: nothing duplicated (only new records are ever added)",
           "request": {
             "method": "POST",
             "url": {
@@ -315,8 +315,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status [422]', () => pm.expect([422]).to.include(pm.response.code));",
-                  "pm.test('not saved', () => pm.expect(pm.response.json().saved).to.eql(false));"
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const o = pm.response.json(); console.log(o.message); console.log('created', JSON.stringify(o.created)); (o.errors||[]).forEach(e => console.log('ERROR', e.step, e.item, e.message)); (o.left_for_client||[]).forEach(e => console.log('later', e.step, e.item, e.message));",
+                  "pm.test('nothing new created', () => pm.expect(pm.response.json().created).to.eql({}));"
                 ]
               }
             }

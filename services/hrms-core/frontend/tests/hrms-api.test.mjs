@@ -19,7 +19,8 @@ test('the final submit sends one request with the wizard export and the token', 
   assert.equal(calls[0].url, 'http://api.test/api/setup/wizard/submit?dry_run=true');
   assert.equal(calls[0].init.headers.Authorization, 'Bearer t1');
   assert.equal(JSON.parse(calls[0].init.body).format, 'peak-hrms.setup-preview');
-  assert.equal(summarise(out), 'Check passed. Records: 2 outlets.');
+  assert.equal(summarise(out), 'Check passed. New: 2 outlets.');
+  assert.equal(summarise({ message: 'Saved 1 new record(s).', created: { 'legal-entities': 1 }, already_saved: { outlets: 10 } }), 'Saved 1 new record(s). New: 1 legal entities. Already on the server: 10 outlets.');
   await submitSetup({}, { token: 't1', settings, fetchImpl, save: true });
   assert.match(calls[1].url, /dry_run=false$/);
 });
@@ -44,4 +45,16 @@ test('a rejected login explains incorrect credentials, while a protected-request
   await assert.rejects(signIn('demo@example.test', 'wrong', { settings, fetchImpl: reply(401, { detail: 'Unauthorised' }) }), error => error instanceof ApiError && error.status === 401 && error.message === 'Email or password is wrong.');
   await assert.rejects(request('/api/setup/review', { token: 'expired', settings, fetchImpl: reply(401, {}) }), error => error instanceof ApiError && /Sign-in expired or missing/.test(error.message));
   await assert.rejects(signIn('demo@example.test', 'wrong', { settings, fetchImpl: reply(500, { detail: 'Test server failure' }) }), error => error.status === 500 && error.message === 'Test server failure');
+});
+
+test('the saved tree read back from the server is counted and flattened at any depth', async () => {
+  const { countTree, treeLines } = await import('../src/hrmsApi.js');
+  const structure = { legal_entities: [{ code: 'G', name: 'Group', outlets: [], entities: [
+    { code: 'A', name: 'A Pvt Ltd', entities: [], outlets: [{ code: 'H', name: 'Hotel', site: 'S1', inside: [{ code: 'C', name: 'Cafe', site: 'S1', inside: [] }] }] },
+    { code: 'B', name: 'B LLP', entities: [], outlets: [{ code: 'K', name: 'Kitchen', site: 'S1', inside: [] }, { code: 'R', name: 'Rest', site: 'S2', inside: [] }] }] }] };
+  assert.deepEqual(countTree(structure), { companies: 3, outlets: 4, sites: 2 });
+  const lines = treeLines(structure);
+  assert.equal(lines.length, 7);
+  assert.deepEqual(lines.find(l => l.code === 'C'), { depth: 3, kind: 'outlet', code: 'C', name: 'Cafe', site: 'S1' });
+  assert.deepEqual(countTree(undefined), { companies: 0, outlets: 0, sites: 0 });
 });

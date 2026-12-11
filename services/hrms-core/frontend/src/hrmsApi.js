@@ -87,6 +87,40 @@ export function wizardStepFor(serverStep) { return STEP[serverStep] || 10; }
 
 export function summarise(result) {
   if (!result) return '';
-  const created = Object.entries(result.created || {}).map(([k, v]) => `${v} ${k.replace(/-/g, ' ')}`).join(', ');
-  return [result.message, created && `Records: ${created}.`].filter(Boolean).join(' ');
+  const list = obj => Object.entries(obj || {}).filter(([, v]) => v).map(([k, v]) => `${v} ${k.replace(/-/g, ' ')}`).join(', ');
+  const created = list(result.created), already = list(result.already_saved);
+  return [result.message, created && `New: ${created}.`, already && `Already on the server: ${already}.`].filter(Boolean).join(' ');
+}
+
+// ---- Read back from the server: proof on screen that the data is really stored there ----
+export function serverHealth(opts = {}) {
+  return request('/api/health', { ...opts, token: '' }).then(({ data }) => data);
+}
+export function serverReview(opts = {}) {
+  return request('/api/setup/review', opts).then(({ data }) => data);
+}
+export function serverAudit(size = 8, opts = {}) {
+  return request(`/api/setup/audit?size=${size}`, opts).then(({ data }) => data.items || []);
+}
+
+// Counts from the review's structure tree (entities and outlets nest to any depth).
+export function countTree(structure) {
+  const out = { companies: 0, outlets: 0, sites: new Set() };
+  const outlet = o => { out.outlets += 1; if (o.site) out.sites.add(o.site); (o.inside || []).forEach(outlet); };
+  const entity = e => { out.companies += 1; (e.outlets || []).forEach(outlet); (e.entities || []).forEach(entity); };
+  ((structure && structure.legal_entities) || []).forEach(entity);
+  return { companies: out.companies, outlets: out.outlets, sites: out.sites.size };
+}
+
+// Flat lines for showing the saved tree: [{ depth, kind, code, name, site }]
+export function treeLines(structure) {
+  const lines = [];
+  const outlet = (o, d) => { lines.push({ depth: d, kind: 'outlet', code: o.code, name: o.name, site: o.site }); (o.inside || []).forEach(x => outlet(x, d + 1)); };
+  const entity = (e, d) => {
+    lines.push({ depth: d, kind: 'company', code: e.code, name: e.name });
+    (e.outlets || []).forEach(o => outlet(o, d + 1));
+    (e.entities || []).forEach(x => entity(x, d + 1));
+  };
+  ((structure && structure.legal_entities) || []).forEach(e => entity(e, 0));
+  return lines;
 }

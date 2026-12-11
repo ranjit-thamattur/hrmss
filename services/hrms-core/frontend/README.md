@@ -479,6 +479,34 @@ Final form actions are Download JSON and save local data before exporting. The f
 Browser verification covered Excel download/invalid+valid import, JSON exports, policy review and revision, employee application and reserved balance, HR approval, attendance conflict/correction, persistence after reload, new-group isolation, and mobile/tablet layouts. Navigation/default-submit and native date-input issues found during verification were corrected before handoff. Final validation: **58 tenant tests (21 new attendance/leave/XLSX cases), 26 admin tests, both production builds and git diff --check passed**. The lazy Excel runtime produces a large-chunk build warning; it is loaded only for Excel actions. No commit, push, merge or hosted deployment.
 
 
+### 2026-12-10 — Step 10 connected to the HRMS API (Save to server, read back, save again adds only what is new)
+
+**What changed.** Step 10 (Review & go live) gets a **"Save to the HRMS server"** panel when the API is switched on
+(`VITE_HRMS_API=on` in `.env.local`, or `window.__PEAK_TENANT_CONFIG__.hrmsApi = { enabled: true, baseUrl }` in `public/config.js`).
+Off by default, so the hosted S3 demo is unchanged. Files: `src/hrmsApi.js` (API client: sign-in stand-in for Cognito, wizard
+submit, go-live, health, review and audit read-back, error-step mapping), `src/BackendSetupPanel.jsx` (the panel),
+`src/TenantOnboarding.jsx` (renders the panel in step 10; the local "Go live" button is disabled while connected),
+`src/onboarding.css` (panel styles), `vite.config.js` (`/api` proxy target from `VITE_API_PROXY_TARGET`, default
+`http://localhost:8000`), `.env.example`, `tests/hrms-api.test.mjs`.
+
+**Flow.** The wizard still keeps every step in the browser (agreed 3-Dec: one request at the last step). In step 10: sign in →
+**Check with server** (`POST /api/setup/wizard/submit?dry_run=true`, nothing saved; shows problems with *Fix now*, server go-live
+blockers, and what is left for the client) → **Save N new to server** (`dry_run=false`, one transaction, all or nothing) →
+**Show what the server has** (reads the saved tree, counts and latest audit entries back from the server's database) →
+**Go live on server** (`POST /api/setup/go-live`). After the first save, adding e.g. a company with *Add company below* and
+saving again adds only that company: the server reuses records it already has (same code) and never duplicates. A change to an
+already-saved record (e.g. a renamed short name) is listed, not applied: saved records change with an effective date and reason.
+
+**Data handling.** The token is kept in `sessionStorage` only (this tab). Nothing new is written to `localStorage`.
+Bank accounts: the screen still keeps only the last 4 digits, so the server lists them for the client to enter.
+
+**Validation actually performed (2026-12-10).** `npm test`: 42 tests passed (37 existing + 5 in `tests/hrms-api.test.mjs`).
+The changed `.jsx/.js` files parse (esbuild transform). **`npm run build` was not run here** (package registry unreachable from the
+build environment); run `bash scripts/check-local.sh` before pushing. No browser test was run here.
+
+**Limitations.** Loading saved server data back into the wizard's forms after a refresh is not done (the panel shows it read-only).
+The Users & roles step is ignored by the server (Cognito, decision 0009). Companies/outlets have no Remove action in the forms.
+
 ### 2026-12-09 — Authorized draft PR delivery after latest QA sync
 
 Fetched latest origin/qa 7af4b6764ecf2647758aeaadb4640bffa9402203 and incorporated its history into codex/admin-tenant-demo-handoff (d14d440). QA matched the source tree used to implement this change. The user authorized the feature-branch commit/push and draft PR with detailed runtime/deployment instructions; no direct QA/main commit, merge into QA/main, automerge or deployment. Both frontend README change entries, deployment instructions, PR rationale and detailed ten-step handoff are included. Application code did not change during this synchronization; the previously recorded passing tests/builds and local browser verification still apply.

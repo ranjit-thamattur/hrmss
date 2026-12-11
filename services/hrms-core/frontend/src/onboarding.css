@@ -42,3 +42,12 @@
 
 
 @media(max-width:900px){.hotel-preview-tools{margin-left:8px}}
+/* Step 10: what the HRMS server has stored (read back from the API) */
+.ob-server-store { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--ob-line, #d9dee7); border-radius: 10px; display: grid; gap: 10px; }
+.ob-server-store__head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ob-server-store__head small { flex: 1; opacity: .75; }
+.ob-server-store__counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.ob-server-store__counts div { padding: 10px; border-radius: 8px; background: var(--ob-soft, #f3f5f9); display: grid; }
+.ob-server-store__counts b { font-size: 1.5rem; }
+.ob-server-store__tree, .ob-server-store__audit { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 320px; overflow: auto; }
+.ob-server-store__tree code { font-size: .8em; opacity: .7; }

@@ -74,8 +74,22 @@ def test_submit_saves_the_whole_tree_in_one_go(app_client, admin):
     assert c.get("/api/branding").json()["display_name"] == "Demo People"
 
     again = c.post(URL, params={"dry_run": False}, json=wizard("WZ"), headers=admin)
-    assert again.status_code == 422 and again.json()["saved"] is False
+    assert again.status_code == 200, again.text
+    out = again.json()
+    assert out["saved"] is True and out["created"] == {} and out["already_saved"]["outlets"] == 3
+    assert out["message"].startswith("Nothing new")
     assert len(_codes(c, admin, "outlets", "WZ-HOTEL")) == 1
+
+    # Add one company under Alpha (as on the console's "Add company below") and save again: only that one is added.
+    doc = wizard("WZ")
+    doc["companySetup"]["entities"].append({"id": "acc", "code": "WZACC", "name": "WZ Accounts Pvt Ltd", "parent": "a"})
+    doc["companySetup"]["entities"][0]["short"] = "Alpha renamed"
+    third = c.post(URL, params={"dry_run": False}, json=doc, headers=admin).json()
+    assert third["saved"] is True and third["created"] == {"legal-entities": 1}, third
+    acc = _codes(c, admin, "legal-entities", "WZACC")[0]
+    assert acc["parent_legal_entity_rid"] == alpha["rid"] and acc["entity_level"] == "SUB_ENTITY"
+    assert any("short_name" in x["message"] for x in third["left_for_client"])  # a change to a saved record is listed, not applied
+    assert _codes(c, admin, "legal-entities", "WZA")[0]["short_name"] == "Alpha"
 
 
 def test_one_bad_item_means_nothing_is_saved(app_client, admin):
