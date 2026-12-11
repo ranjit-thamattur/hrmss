@@ -39,3 +39,9 @@ test('sign-in returns the token', async () => {
   assert.equal(token, 'jwt');
   await assert.rejects(signIn('a@b.test', 'pw', { settings, fetchImpl: reply(200, { challenge: 'NEW_PASSWORD_REQUIRED' }) }), /new password/);
 });
+
+test('a rejected login explains incorrect credentials, while a protected-request 401 remains a session expiry', async () => {
+  await assert.rejects(signIn('demo@example.test', 'wrong', { settings, fetchImpl: reply(401, { detail: 'Unauthorised' }) }), error => error instanceof ApiError && error.status === 401 && error.message === 'Email or password is wrong.');
+  await assert.rejects(request('/api/setup/review', { token: 'expired', settings, fetchImpl: reply(401, {}) }), error => error instanceof ApiError && /Sign-in expired or missing/.test(error.message));
+  await assert.rejects(signIn('demo@example.test', 'wrong', { settings, fetchImpl: reply(500, { detail: 'Test server failure' }) }), error => error.status === 500 && error.message === 'Test server failure');
+});

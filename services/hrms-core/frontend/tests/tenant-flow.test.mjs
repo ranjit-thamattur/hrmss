@@ -4,8 +4,8 @@ import { assignImportedEmployeeCodes, parseCsvRecords, serializeCsvRecords, vali
 import { emptyWorkspace, nextEmployeeCode, payrollRows, rolePages, tenantEmployees } from '../src/tenantWorkspaceModel.js';
 
 const setup = { entities: [{ id: 'company-a', code: 'A', short: 'Company A' }], outlets: [{ id: 'outlet-a', code: 'OA', entity: 'company-a' }], departments: [{ code: 'OPS' }], designations: [{ code: 'ASC' }], employeeImport: { importedRecords: [] }, numbering: { mode: 'entity', series: [{ entity: 'company-a', prefix: 'A-', next: 1, digits: 5 }] } };
-const header = 'employee_number,first_name,last_name,legal_entity_code,location_code,department_code,designation_code,monthly_gross';
-const valid = `${header}\r\nA-00001,Alex,Demo,A,OA,OPS,ASC,30000\r\n`;
+const header = 'employee_number,first_name,last_name,date_of_birth,gender,phone,legal_entity_code,location_code,department_code,designation_code,monthly_gross';
+const valid = `${header}\r\nA-00001,Alex,Demo,1994-03-21,other,9000000001,A,OA,OPS,ASC,30000\r\n`;
 
 test('CSV handles quotes, BOM and line breaks without losing field values', () => {
   assert.deepEqual(parseCsvRecords('\uFEFFname,description\r\n"Example, Ltd","First line\nSecond line"\r\n'), [{ name: 'Example, Ltd', description: 'First line\nSecond line' }]);

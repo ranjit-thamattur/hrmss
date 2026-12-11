@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { employeePersonalIssues, normaliseBirthDate, PERSONAL_FIELDS, updateEmployeePersonalDetails } from '../src/employeePersonalDetails.js';
+import { addEmployeeRecords } from '../src/employeeOnboarding.js';
+import { serializeCsvRecords, validateEmployeeCsv } from '../src/tenantImport.js';
+import { createSetupExport } from '../src/tenantSetupExport.js';
+import { tenantEmployees, emptyWorkspace } from '../src/tenantWorkspaceModel.js';
+
+const setup = () => ({
+  entities: [{ id: 'slh', code: 'SLH', name: 'Demo Employer' }], outlets: [{ id: 'hsl', entity: 'slh', code: 'HSL' }],
+  departments: [{ code: 'FB', name: 'Food and Beverage', active: true, entities: ['SLH'] }], designations: [{ code: 'STW' }],
+  numbering: { mode: 'entity', keepImported: true, series: [{ entity: 'slh', prefix: 'SLH-', digits: 4, next: 1 }] }, employeeImport: { imported: 0, importedRecords: [] },
+});
+const asha = () => ({ first_name: 'Asha', last_name: 'Demo', date_of_birth: '1994-03-21', gender: 'female', phone: '9000000001', date_of_joining: '2026-04-01', legal_entity_code: 'SLH', location_code: 'HSL', department_code: 'FB', designation_code: 'STW' });
+
+test('all five personal fields are mandatory, including whitespace-only values', () => {
+  assert.deepEqual(employeePersonalIssues(asha()), []);
+  for (const field of PERSONAL_FIELDS) for (const value of ['', '   ']) {
+    assert.ok(employeePersonalIssues({ ...asha(), [field]: value }).some(issue => issue.column === field), field);
+    assert.throws(() => addEmployeeRecords(setup(), [{ ...asha(), [field]: value }]));
+  }
+});
+
+test('DOB accepts ISO and DD-MM-YYYY, normalises unambiguously and rejects calendar rollovers', () => {
+  assert.equal(normaliseBirthDate('1994-03-21'), '1994-03-21');
+  assert.equal(normaliseBirthDate('21-03-1994'), '1994-03-21');
+  assert.equal(normaliseBirthDate('2000-02-29'), '2000-02-29');
+  for (const date of ['1994-02-29', '31-04-1994', '03/21/1994', '1994-13-01', '1994-3-21', 'not a date']) {
+    assert.equal(normaliseBirthDate(date), '', date);
+    assert.ok(employeePersonalIssues({ ...asha(), date_of_birth: date }).some(issue => issue.column === 'date_of_birth'));
+  }
+});
+
+test('gender wire values are strictly lowercase female, male or other', () => {
+  for (const gender of ['female', 'male', 'other']) assert.deepEqual(employeePersonalIssues({ ...asha(), gender }), []);
+  for (const gender of ['Female', 'Male', 'F', 'M', 'unknown']) {
+    const result = validateEmployeeCsv(serializeCsvRecords([{ ...asha(), gender }]), setup());
+    assert.equal(result.ready, 0); assert.ok(result.issues.some(issue => issue.column === 'gender'));
+  }
+});
+
+test('phone is required and validates digits rather than accepting punctuation-only numbers', () => {
+  for (const phone of ['-------', '123', 'hello', '+1234567890123456']) assert.ok(employeePersonalIssues({ ...asha(), phone }).some(issue => issue.column === 'phone'));
+  assert.deepEqual(employeePersonalIssues({ ...asha(), phone: '+91 90000 00001' }), []);
+});
+
+test('manual and CSV records retain DOB/gender at the requested JSON path after storage round trip', () => {
+  const manual = addEmployeeRecords(setup(), [asha()]);
+  const csv = validateEmployeeCsv(serializeCsvRecords([{ ...asha(), first_name: 'CSV', date_of_birth: '21-03-1994', gender: 'other' }]), manual);
+  assert.equal(csv.ready, 1); assert.equal(csv.sourceRecords[0].date_of_birth, '21-03-1994');
+  assert.equal(csv.readyRecords[0].date_of_birth, '1994-03-21');
+  const saved = JSON.parse(JSON.stringify(addEmployeeRecords(manual, csv.readyRecords)));
+  const snapshot = createSetupExport({ code: 'HV' }, saved, []);
+  assert.deepEqual(snapshot.companySetup.employeeImport.importedRecords.map(record => [record.first_name, record.date_of_birth, record.gender]), [['Asha', '1994-03-21', 'female'], ['CSV', '1994-03-21', 'other']]);
+  assert.equal(tenantEmployees({ code: 'HV' }, saved, emptyWorkspace())[0].date_of_birth, '1994-03-21');
+  assert.equal(tenantEmployees({ code: 'HV' }, saved, emptyWorkspace())[0].gender, 'female');
+  assert.equal(snapshot.companySetup.employeeImport.sourceRecords, undefined);
+});
+
+test('CSV missing headers and invalid rows block import, and corrected rows can be revalidated', () => {
+  for (const field of ['date_of_birth', 'gender', 'last_name', 'phone']) {
+    const missing = asha(); delete missing[field];
+    assert.throws(() => validateEmployeeCsv(serializeCsvRecords([missing]), setup()), new RegExp('Missing required column: ' + field));
+  }
+  const wrong = { ...asha(), date_of_birth: '31-02-1994', gender: 'Female' };
+  const result = validateEmployeeCsv(serializeCsvRecords([wrong]), setup());
+  assert.equal(result.errors, 1); assert.equal(result.ready, 0);
+  assert.equal(validateEmployeeCsv(serializeCsvRecords([asha()]), setup()).ready, 1);
+  assert.throws(() => addEmployeeRecords(setup(), [asha(), { ...asha(), first_name: 'Invalid', gender: 'Female' }]));
+});
+
+test('personal backfill preserves historical employment/numbering even when the department is inactive', () => {
+  const saved = addEmployeeRecords(setup(), [asha()]);
+  saved.departments[0].active = false;
+  const before = saved.employeeImport.importedRecords[0];
+  const next = updateEmployeePersonalDetails(saved, before.employee_number, { ...asha(), date_of_birth: '22-03-1994', gender: 'other' });
+  const after = next.employeeImport.importedRecords[0];
+  assert.equal(after.date_of_birth, '1994-03-22'); assert.equal(after.gender, 'other');
+  for (const key of ['employee_number', 'legal_entity_code', 'location_code', 'department_code', 'designation_code', 'date_of_joining', '_source_identity']) assert.equal(after[key], before[key]);
+  assert.equal(saved.employeeImport.importedRecords[0].date_of_birth, '1994-03-21');
+  assert.equal(next.employeeImport.imported, saved.employeeImport.imported);
+  assert.throws(() => updateEmployeePersonalDetails(saved, before.employee_number, { ...asha(), gender: '' }));
+});
+
+test('duplicate import handling is preserved with the new fields and no DOB/gender is invented for legacy records', () => {
+  const saved = addEmployeeRecords(setup(), [asha()]);
+  assert.equal(validateEmployeeCsv(serializeCsvRecords(saved.employeeImport.importedRecords), saved).ready, 0);
+  const legacy = { employee_number: 'LEGACY', first_name: 'Existing' };
+  assert.ok(employeePersonalIssues(legacy).some(issue => issue.column === 'date_of_birth'));
+  assert.equal(legacy.date_of_birth, undefined); assert.equal(legacy.gender, undefined);
+});

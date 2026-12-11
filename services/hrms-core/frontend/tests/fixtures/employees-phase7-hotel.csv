@@ -1,2 +1,2 @@
-employee_number,first_name,last_name,date_of_joining,legal_entity_code,location_code,department_code,designation_code,email,monthly_gross
-,CSV Preview,Employee,2026-12-07,SLH,HSL,FO,FOE,csv-preview@example.test,28000
+employee_number,first_name,last_name,date_of_joining,legal_entity_code,location_code,department_code,designation_code,email,monthly_gross,date_of_birth,gender,phone
+,CSV Preview,Employee,2026-12-07,SLH,HSL,FO,FOE,csv-preview@example.test,28000,1994-03-21,other,9000000001

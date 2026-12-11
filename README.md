@@ -1,5 +1,13 @@
 # Peak HRMS
 
+## Ten-step frontend handoff — 2026-12-11
+
+The current Codex delivery covers the ten-step company setup, blank Hotel Vivek, required employee DOB/gender, dynamic renewals, scoped departments and completed frontend fixes **PEAKHRMS-224** (raised yesterday, 10-Dec) and **PEAKHRMS-232**. Both Jira cards still await review; no Jira transition is performed. **Attendance & Leave is IN PROGRESS and excluded from this commit**; local drafts/dependencies/tests are preserved for the next commit. The pushed time/leave routes say In progress. Read the [detailed tenant README](services/hrms-core/frontend/README.md) for all ten steps, JSON, reset/persistence, exact delivery scope and pending per-step backend integration. No new backend edits or QA/main changes.
+
+## Blank Hotel Vivek frontend — 2026-12-11
+
+The tenant app on 5173 now opens Hotel Vivek with no seeded setup, employees or workflow records. Its previous local frontend data is archived once for recoverable Reset/Undo; other tenants, the 5174 admin portal, S3 and Docker/backend data are unchanged. New setup persists in browser storage. See [tenant README](services/hrms-core/frontend/README.md) for the exact reset keys, manual first-preview-admin flow and verification. No commit or push.
+
 | Part | Folder | Run |
 |---|---|---|
 | Peak admin portal (tenants, S3 upload, invites) | `services/peak/` | see `services/peak/frontend/README.md` (port 5174) |
@@ -11,6 +19,30 @@ how to run both together: [docs/integration/RUN-FRONTEND-WITH-BACKEND.md](docs/i
 Rules: synthetic data only on laptops; real client data only in QA/production. Never commit real data.
 
 # Frontend history
+
+## 2026-12-11 — Tenant role restrictions and login message
+
+On codex/attendance-leave-frontend, **Company setup is now exclusive to the tenant Master admin preview role**. Both tenant shells use shared role/module guards for menus, direct ?screen= links and browser history, with a Not allowed screen for denied access. HR keeps employee import through a restricted employee-only view. Employee phone navigation remains usable. The existing Attendance & Leave work, its data and earlier bank masking/eye/mobile fixes are preserved; the new Master admin can manage attendance/leave without bypassing configured approval roles.
+
+The company-setup login now says **Email or password is wrong.** for rejected credentials; protected-request session-expiry handling remains distinct. See the [tenant README](services/hrms-core/frontend/README.md) for the role matrix, changed files, test results and demo steps. Frontend preview controls do not replace server authorisation. No backend, QA/main, Jira, commit, push or hosted changes.
+
+## 2026-12-10 — Combined Aryu integration with Attendance, Leave and PEAKHRMS-224
+
+Only **codex/attendance-leave-frontend** was fast-forwarded from QA baseline **a91136e** to Aryu's existing **63db025415dae51f7e30df87e248b871bd3866ce**, from **origin/feature/PEAKHRMS-181-backend-frontend-integration**. QA itself is still at a91136e; local main and remote QA/main were not changed. No project commit, push, merge commit or deployment was created. A verified file backup and safety stash preserve the original 26 changed/new files. Restoring our work auto-merged README.md and TenantOnboarding.jsx without conflicts; Attendance & Leave, bank masking/eye buttons and mobile action wrapping remain present.
+
+Aryu's backend, Docker and API files are included exactly as supplied by his commit; this integration task makes no backend edits. The optional company-setup API panel remains off by default. When explicitly configured it provides Step 10 sign-in, Check, Save and Go live. Attendance & Leave still uses localStorage/Download JSON; it has not become API-backed by bringing in the company-setup integration. See the [tenant README](services/hrms-core/frontend/README.md) for setup and validation.
+
+Validation: **62 tenant tests, 26 admin tests and both production builds passed**. Combined browser checks covered a real XLSX template/import and JSON export, policy creation, an employee application, HR approval, the resulting 11/12-day balance, reload persistence, and preserved masking/eye controls. The actual integrated Step 10 action row wraps inside its card at 390 px. Sign-in -> Check -> Save -> Go live was exercised against a temporary synthetic local API because no real HRMS API was responding; this does not establish database/backend correctness. Temporary test services were stopped. The known wrong-password message from PEAKHRMS-224 remains unfixed. Existing Excel/runtime-config build notices remain.
+
+## 2026-12-10 — Attendance & Leave frontend (local WIP; excluded from this delivery)
+
+Active branch: **codex/attendance-leave-frontend**, based on latest QA **a91136e**. Frontend-only implementation; no backend/infra/schema/Docker changes, commit or push.
+
+The tenant frontend now shares Attendance, Leave and leave approvals between Hotel Vivek and new groups. HR can download/import the fixed Excel format, preview blocking errors, explicitly skip/replace existing attendance, review exceptions and correct records with history. Sync is a toast-only future integration. The missed-punch concept is removed rather than renamed. HR can create/revise detailed leave policies; employees apply under configured rules; staged decisions update local requests and balances. Final data-changing forms use **Download JSON** and save group-isolated records in localStorage. The invitation UI uses normal Continue/sign-in wording without exposing the identity-provider vendor.
+
+See the [Attendance & Leave handoff](services/hrms-core/frontend/ATTENDANCE_LEAVE_HANDOFF.md) for screens, exact Excel headers, policy fields/rules, local-storage key, JSON operations, sample flows, changed files and backend dependencies. The tenant README records current validation. Existing admin S3 upload and deployment configuration remain separate. New dependency: pinned ExcelJS 4.4.0, lazy-loaded for real XLSX import/export.
+
+Validation: **58 tenant tests, 26 admin tests and both production builds passed**. Local browser checks covered real Excel import/export, policy creation/revision, employee leave application, HR approval, attendance exceptions/correction, reload persistence, tenant isolation, mobile/tablet layouts and the invitation Continue action. The Excel runtime has an expected large lazy-chunk warning. No hosted deployment was performed.
 
 ## 2026-12-09 — QA synchronization and authorized draft PR handoff
 

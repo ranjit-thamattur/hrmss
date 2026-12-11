@@ -1,2 +1,2 @@
-employee_number,first_name,last_name,date_of_birth,phone,email,date_of_joining,legal_entity_code,location_code,department_code,designation_code,grade_code,monthly_gross
-MSL-00001,Alex,Demo,1995-01-15,,alex@example.com,2026-11-30,MSL,WRONG,OPS,ASC,G1,30000
+employee_number,first_name,last_name,date_of_birth,phone,email,date_of_joining,legal_entity_code,location_code,department_code,designation_code,grade_code,monthly_gross,gender
+MSL-00001,Alex,Demo,1995-01-15,9000000001,alex@example.com,2026-11-30,MSL,WRONG,OPS,ASC,G1,30000,other

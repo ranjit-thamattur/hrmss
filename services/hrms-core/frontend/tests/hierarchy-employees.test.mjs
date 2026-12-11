@@ -12,7 +12,7 @@ const setup = () => ({
   departments: [{ code: 'OPS' }], designations: [{ code: 'CREW' }], employeeImport: { imported: 0, importedRecords: [] },
   numbering: { mode: 'entity', keepImported: true, series: [{ entity: 'b', prefix: 'B-', digits: 4, next: 1 }] },
 });
-const person = () => ({ first_name: 'Alex', last_name: 'Sample', legal_entity_code: 'B', location_code: 'CAF', department_code: 'OPS', designation_code: 'CREW', date_of_joining: '2026-12-07', email: 'alex@example.test', monthly_gross: '10000' });
+const person = () => ({ first_name: 'Alex', last_name: 'Sample', date_of_birth: '1994-03-21', gender: 'other', phone: '9000000001', legal_entity_code: 'B', location_code: 'CAF', department_code: 'OPS', designation_code: 'CREW', date_of_joining: '2026-12-07', email: 'alex@example.test', monthly_gross: '10000' });
 
 test('50 nested companies keep their full path and descendants after JSON reload', () => {
   const entities = Array.from({ length: 50 }, (_, index) => ({ id: String(index), name: `Company ${index}`, parentEntityId: index ? String(index - 1) : '' }));

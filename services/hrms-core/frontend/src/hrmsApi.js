@@ -55,7 +55,13 @@ export async function request(path, { method = 'GET', body, token = savedToken()
 }
 
 export async function signIn(email, password, opts = {}) {
-  const { data } = await request('/api/auth/login', { ...opts, method: 'POST', body: { email, password }, token: '' });
+  let data;
+  try {
+    ({ data } = await request('/api/auth/login', { ...opts, method: 'POST', body: { email, password }, token: '' }));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw new ApiError(401, 'Email or password is wrong.', error.body);
+    throw error;
+  }
   if (!data?.token) throw new ApiError(400, data?.challenge ? 'This account must set a new password first.' : 'Sign-in failed.', data);
   saveToken(data.token);
   return data.token;
