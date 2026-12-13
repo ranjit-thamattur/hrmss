@@ -367,6 +367,7 @@ class Department(Base):
     name: Mapped[str | None] = mapped_column(String(200))
     parent_rid: Mapped[int | None] = mapped_column(Integer, index=True)
     head_person_rid: Mapped[int | None] = mapped_column(Integer, index=True)
+    default_cost_centre: Mapped[str | None] = mapped_column(String(30))
 
 
 class DepartmentEntity(Base):
@@ -400,6 +401,7 @@ class Designation(Base):
     code: Mapped[str | None] = mapped_column(String(30))
     title: Mapped[str | None] = mapped_column(String(200))
     job_family: Mapped[str | None] = mapped_column(String(100))
+    grade_rid: Mapped[int | None] = mapped_column(Integer, index=True)
 
 
 class CostCentre(Base):

@@ -201,6 +201,7 @@ SPECS_LIST: list[Spec] = [
         F("name", "str", True),
         F("parent_rid", "ref", ref="departments", label="Parent department"),
         F("head_person_rid", "ref", ref="persons", label="Head (person)"),
+        F("default_cost_centre", "str", max_len=30, label="Default cost centre (code)"),  # PEAKHRMS-228
     ], scope={"rid": "department"}, hook="department", help="A tree: each department can have a parent."),
     # ---------------------------------------------------------------- Stage 2: people and structure
     Spec("department-entities", "department_entities", "DepartmentEntity", "Department in entity", 9, "setup", 2, [
@@ -212,6 +213,7 @@ SPECS_LIST: list[Spec] = [
         _code(),
         F("title", "str", True),
         F("job_family", "str", max_len=100),
+        F("grade_rid", "ref", ref="grades", label="Pay grade"),  # PEAKHRMS-228
     ], name_field="title"),
     Spec("cost-centres", "cost_centres", "CostCentre", "Cost centre", 11, "setup", 2, [
         _code(),
