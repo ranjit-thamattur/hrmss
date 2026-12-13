@@ -8,8 +8,9 @@ database transaction: all of it is saved, or none of it is.
   dry_run=False  save, but only when there are no errors; any error -> nothing is saved
 
 Saving again is safe: records an earlier submit saved (same code, or same natural key) are reused, not duplicated, and only
-what is new is added (e.g. a company added under another one after the first save). Changed values of saved records are
-listed, not applied: a saved record is changed with an effective date and reason (PUT on its own endpoint).
+what is new is added (e.g. a company added under another one after the first save). A changed value of a saved record is
+saved as a new version from today (history and audit log kept, PEAKHRMS-230); a record turned off in the wizard is saved
+inactive (PEAKHRMS-222).
 
 Each item still goes through the normal engine rules (codes unique, masters valid, entity tree, outlets),
 so the result is the same as entering the records one by one.
@@ -29,6 +30,7 @@ from .. import models as m
 from ..core import access, engine
 from ..core.audit import record
 from ..core.context import Ctx, current
+from ..core.records import plain
 from ..core.schemas import create_schema, split_create
 from ..core.specs import SPECS
 from . import employee_import
@@ -145,7 +147,17 @@ class _Run:
         self.errors: list[dict] = []
         self.skipped: list[dict] = []
         self.created: dict[str, int] = {}
-        self.existing: dict[str, int] = {}
+        self.existing: dict[str, int] = {}   # saved earlier and unchanged
+        self.updated: dict[str, int] = {}    # saved earlier, changed now (new version from today)
+        self.turn_off: list[tuple[str, int, date]] = []  # new records the wizard has turned off
+
+    def finish(self) -> None:
+        """New records turned off in the wizard: their first version itself is saved inactive (same transaction; audit: deactivate)."""
+        for key, rid, start in self.turn_off:
+            engine._apply(self.ctx, SPECS[key], rid, {}, start, "Company setup wizard: turned off", "deactivate")
+
+    def _count(self, bucket: dict[str, int], key: str) -> None:
+        bucket[key] = bucket.get(key, 0) + 1
 
     def find(self, key: str, body: dict) -> Optional[Any]:
         """The saved record this item stands for, if it was saved by an earlier submit (same code, or same natural key)."""
@@ -160,29 +172,29 @@ class _Run:
             match = {k: body.get(k) for k in NATURAL_KEYS.get(key, ()) if k in names}
             if not match:
                 return None
-        q = select(md).where(md.client_id == self.ctx.client_id, current(md, self.start))
+        # the version in force now (a saved-again change starts today), or on the start date when that is later
+        q = select(md).where(md.client_id == self.ctx.client_id, current(md, max(self.start, self.ctx.today)))
         for k, v in match.items():
             col = getattr(md, k)
             q = q.where(func.upper(col) == str(v).upper()) if k == "code" else q.where(col.is_(None) if v is None else col == v)
         return self.ctx.db.scalars(q.limit(1)).first()
 
-    def make(self, key: str, body: dict, step: str, item: str) -> Optional[Any]:
-        """Create one record through the normal rules, unless an earlier submit already saved it (then that row is returned).
+    def make(self, key: str, body: dict, step: str, item: str, active: bool = True) -> Optional[Any]:
+        """Create one record through the normal rules. When an earlier submit already saved it (same code or natural key),
+        change that record instead: only the fields that differ, as a new version from today (PEAKHRMS-230).
+        active=False: the record is turned off in the wizard and is saved inactive (PEAKHRMS-222).
         Returns the row, or None (and an error) when refused."""
+        spec = SPECS[key]
         clean = {k: v for k, v in body.items() if not _blank(v)}
         clean.setdefault("valid_from", self.start)
-        old = self.find(key, clean)
-        if old is not None:
-            self.existing[key] = self.existing.get(key, 0) + 1
-            secret = {f.name for f in SPECS[key].input_fields if f.kind in ("secret", "secret_json")}
-            changed = [k for k, v in clean.items() if k not in secret and k not in ("valid_from", "valid_to", "change_reason")
-                       and hasattr(old, k) and not _same(getattr(old, k), v)]
-            if changed:
-                self.skip(step, item, f"already saved; not changed here ({', '.join(changed)}): edit a saved record with an effective date and reason")
-            return old
         try:
+            old = self.find(key, clean)
+            if old is not None:
+                return self._update(key, old, clean, step, item, active)
             data, vf, vt, reason = split_create(create_schema(key).model_validate(clean).model_dump())
-            row = engine.create(self.ctx, SPECS[key], data, vf, vt, reason or "Company setup wizard")
+            row = engine.create(self.ctx, spec, data, vf, vt, reason or "Company setup wizard")
+            if not active:  # turned off at the end of the submit, once the records that point to it (e.g. department links) exist
+                self.turn_off.append((key, row.rid, row.valid_from))
         except ValidationError as e:
             msg = "; ".join(f"{'.'.join(str(p) for p in x['loc'])}: {x['msg']}" for x in e.errors())
             self.errors.append({"step": step, "item": item, "message": msg})
@@ -190,8 +202,31 @@ class _Run:
         except HTTPException as e:
             self.errors.append({"step": step, "item": item, "message": str(e.detail)})
             return None
-        self.created[key] = self.created.get(key, 0) + 1
+        self._count(self.created, key)
         return row
+
+    def _update(self, key: str, old: Any, clean: dict, step: str, item: str, active: bool) -> Any:
+        spec = SPECS[key]
+        secret = {f.name for f in spec.input_fields if f.kind in ("secret", "secret_json")}
+        names = {f.name for f in spec.input_fields}
+        cur = plain(spec, old)
+        changed = {k: v for k, v in clean.items() if k in names and k not in ("valid_from", "valid_to", "change_reason")
+                   and (k not in secret or _blank(cur.get(k)))  # a secret on file is never overwritten from the browser
+                   and not _same(cur.get(k), v)}
+        row, pending = old, None
+        if changed:
+            data = create_schema(key).model_validate({**{k: v for k, v in cur.items() if k in names and not _blank(v)}, **clean}).model_dump()
+            row, pending = engine.change(self.ctx, spec, old.rid, {k: data[k] for k in changed}, None, "Company setup wizard (saved again)")
+        if active != bool(old.is_active) and pending is None:
+            row, pending = engine.set_active(self.ctx, spec, old.rid, active, None,
+                                             "Company setup wizard: " + ("turned on" if active else "turned off"))
+        if pending is not None:
+            self.skip(step, item, "change waits for approval (it starts before today)")
+        if changed or active != bool(old.is_active):
+            self._count(self.updated, key)
+        else:
+            self._count(self.existing, key)
+        return row if row is not None else old
 
     def skip(self, step: str, item: str, why: str) -> None:
         self.skipped.append({"step": step, "item": item, "message": why})
@@ -286,11 +321,22 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
     ordered_e, bad_e = _ordered(entities, "parent")
     for e, why in bad_e:
         run.errors.append({"step": "Legal entities", "item": str(e.get("code")), "message": why})
+    # PEAKHRMS-222: a signatory's "authorised from" is kept, so new companies (and the group node above them) start no later
+    # than the earliest one; everything else still starts on `start`.
+    sig_from = []
+    for e in entities:
+        for s in e.get("signatories") or []:
+            try:
+                if _day(s.get("from")):
+                    sig_from.append(_day(s.get("from")))
+            except ValueError:
+                pass
+    ent_start = min([start, *sig_from])
     tops = [e for e in entities if _blank(e.get("parent"))]
     group_rid = None
     if len(tops) > 1 and not _blank(group.get("name")):
         code = f"{_code(group.get('code') or group['name'], 8)}G"
-        g = run.make("legal-entities", {"code": code, "registered_name": group["name"], "entity_level": "GROUP", "is_employer": False,
+        g = run.make("legal-entities", {"valid_from": ent_start, "code": code, "registered_name": group["name"], "entity_level": "GROUP", "is_employer": False,
                                         "state_rid": first_state}, "Legal entities", code)
         group_rid = g.rid if g is not None else None
     ents: dict[str, int] = {}
@@ -304,12 +350,12 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
                 run.skip("Legal entities", str(e.get("code")), f"its parent ({e['parent']}) was not created")
                 continue
         employer = e.get("isEmployer", e.get("is_employer"))
-        row = run.make("legal-entities", {
+        row = run.make("legal-entities", {"valid_from": ent_start,
             "code": e.get("code"), "registered_name": e.get("name"), "short_name": e.get("short"), "parent_legal_entity_rid": parent_rid,
             "entity_level": e.get("level") or level, "is_employer": employer, "constitution": e.get("constitution"), "pan": e.get("pan"),
             "tan": e.get("tan"), "gstin": e.get("gstin"), "cin": e.get("cin"), "state_rid": _state(ctx, e.get("state")) or first_state,
             "registered_address": e.get("address") or e.get("registered_address")},
-            "Legal entities", str(e.get("code")))
+            "Legal entities", str(e.get("code")), active=str(e.get("status", "active")).lower() != "inactive")
         if row is None:
             continue
         ents[str(e.get("id") or e.get("code"))] = ents[str(e.get("code"))] = row.rid
@@ -320,9 +366,23 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
             except ValueError as err:
                 run.errors.append({"step": "Legal entities", "item": f"{e.get('code')} signatory {s.get('name')}", "message": str(err)})
                 continue
+            frm = s_from
+            # Compare with the company's FIRST day on file, not with its latest version (a short-name edit saved today
+            # makes a new version from today; the company still existed from its first day).
+            first_day = ctx.db.scalar(select(func.min(type(row).valid_from)).where(type(row).client_id == ctx.client_id,
+                                                                                    type(row).rid == row.rid)) or row.valid_from
+            if s_from and s_from < first_day:  # a company saved earlier starts later: say so, never change the date silently
+                frm = first_day
+                run.skip("Legal entities", f"{e.get('code')} signatory {s.get('name')}",
+                         f"authorised from {s_from} is before the company's start ({first_day}): saved from {first_day}")
             run.make("entity-signatories", {"legal_entity_rid": row.rid, "name": s.get("name"), "designation": s.get("designation"),
-                                            "valid_from": max(s_from, start) if s_from else None, "valid_to": s_to},
+                                            "valid_from": frm, "valid_to": s_to},
                      "Legal entities", f"{e.get('code')} signatory {s.get('name')}")
+
+    ent_label = {str(e.get("id")): str(e.get("code")) for e in entities if not _blank(e.get("id"))}
+
+    def who(ref: Any) -> str:
+        return ent_label.get(str(ref), str(ref))
 
     # ---- step 2a: sites (premises). Optional: several outlets - even of different companies - can share one site.
     sites: dict[str, int] = {}
@@ -391,7 +451,7 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
     outlet_names = {str(o.get("name")).lower() for o in outlets}
     for r in cs.get("registrations") or []:
         label = str(r.get("type") or "")
-        item = f"{label} for {r.get('entity')}"
+        item = f"{label} for {who(r.get('entity'))}"
         ent = ents.get(str(r.get("entity")))
         if ent is None:
             run.skip("Registrations", item, "its company was not created")
@@ -401,6 +461,9 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
             run.skip("Registrations", item, f"registrations for one outlet ({scope}) are saved with PEAKHRMS-182")
             continue
         status = str(r.get("status") or "active").lower()
+        if status not in ("active", "exempt", "applied", "cancelled"):
+            run.skip("Registrations", item, f"status '{r.get('status')}' is not Active, Exempt, Applied or Cancelled: the client sets it")
+            continue
         if status == "active" and _blank(r.get("number")):
             run.skip("Registrations", item, "number is blank: the client enters it")
             continue
@@ -415,29 +478,45 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
 
     # ---- step 4: bank accounts (only when the full account number is sent; the console keeps it in memory, never in storage)
     for b in cs.get("banks") or []:
-        item = f"{b.get('usage') or 'Salary'} account for {b.get('entity')}"
+        item = f"{b.get('usage') or 'Salary'} account for {who(b.get('entity'))}"
         ent = ents.get(str(b.get("entity")))
         if ent is None:
             run.skip("Bank accounts", item, "its company was not created")
         elif _blank(b.get("account")) and _blank(b.get("account_number")):
-            run.skip("Bank accounts", item, "no full account number in the request (only the last 4 digits): the client enters it")
+            on_file = run.find("bank-accounts", {"legal_entity_rid": ent, "purpose": BANK_USE.get(str(b.get("usage") or "salary").lower(), "other"),
+                                                 "ifsc": str(b.get("ifsc") or "").upper()})
+            if on_file is not None:
+                run._count(run.existing, "bank-accounts")
+            else:
+                run.skip("Bank accounts", item, "no full account number in the request (only the last 4 digits): enter it again in step 4")
         else:
             run.make("bank-accounts", {"legal_entity_rid": ent, "bank_name": b.get("bank"), "branch": b.get("branch"),
                                        "ifsc": str(b.get("ifsc") or "").upper(), "account_number": b.get("account") or b.get("account_number"),
-                                       "purpose": BANK_USE.get(str(b.get("usage") or "salary").lower(), "other")}, "Bank accounts", item)
+                                       "purpose": BANK_USE.get(str(b.get("usage") or "salary").lower(), "other")}, "Bank accounts", item,
+                     active=str(b.get("status", "active")).lower() != "inactive")
 
     # ---- step 5: departments, designations, grades, employment types
     for d in cs.get("departments") or []:
-        dep = run.make("departments", {"code": d.get("code"), "name": d.get("name")}, "Departments", str(d.get("code")))
+        on = d.get("active", True) is not False and str(d.get("status", "active")).lower() not in ("off", "inactive")
+        dep = run.make("departments", {"code": d.get("code"), "name": d.get("name"), "default_cost_centre": d.get("cost")},
+                       "Departments", str(d.get("code")), active=on)
         if dep is None:
             continue
         for ec in d.get("entities") or []:
             if str(ec) in ents:
                 run.make("department-entities", {"department_rid": dep.rid, "legal_entity_rid": ents[str(ec)]}, "Departments", f"{d.get('code')} in {ec}")
+    grade_rid: dict[str, int] = {}
     for g in cs.get("grades") or []:
-        run.make("grades", {"code": g.get("code"), "name": g.get("name"), "level": g.get("level")}, "Grades", str(g.get("code")))
+        gr = run.make("grades", {"code": g.get("code"), "name": g.get("name"), "level": g.get("level")}, "Grades", str(g.get("code")))
+        if gr is not None:
+            grade_rid[str(g.get("code")).upper()] = gr.rid
     for x in cs.get("designations") or []:
-        run.make("designations", {"code": x.get("code"), "title": x.get("name"), "job_family": x.get("department")}, "Designations", str(x.get("code")))
+        gcode = str(x.get("grade") or "").upper()
+        if gcode and gcode not in grade_rid:
+            run.errors.append({"step": "Designations", "item": str(x.get("code")), "message": f"grade '{x.get('grade')}' is not in step 5 grades"})
+            continue
+        run.make("designations", {"code": x.get("code"), "title": x.get("name"), "job_family": x.get("department"),
+                                  "grade_rid": grade_rid.get(gcode)}, "Designations", str(x.get("code")))
     for t in cs.get("employmentTypes") or []:
         name = t if isinstance(t, str) else (t or {}).get("name", "")
         code = (t.get("code") if isinstance(t, dict) else None) or EMPLOYMENT.get(str(name).lower(), _code(str(name), 4))
@@ -469,7 +548,8 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
             continue
         if d is not None:
             kind = "optional" if str(h.get("type") or h.get("kind") or "").lower() == "optional" else "fixed"
-            by_year.setdefault(d.year, []).append({"date": d.isoformat(), "name": h.get("name"), "kind": kind})
+            by_year.setdefault(d.year, []).append({"date": d.isoformat(), "name": h.get("name"), "kind": kind,
+                                                   "type": str(h.get("type") or ("Optional" if kind == "optional" else "Paid"))})
     all_sites = sorted({*sites.values(), *(o.location_rid for o in made.values() if o.location_rid)})
     for year, hols in sorted(by_year.items()):
         covered = bool(cs.get("holidayCoverage")) and bool(all_sites)
@@ -504,7 +584,7 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
                     col = "outlet_code"  # the console's "location" is an outlet code
                 if col in employee_import.COLUMNS:
                     row[col] = v
-                elif not _blank(v):
+                elif not _blank(v) and not str(k).startswith("_"):
                     dropped.add(k)
             if _person_saved(ctx, row):
                 run.existing["employees"] = run.existing.get("employees", 0) + 1
@@ -521,13 +601,16 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
             detail = e.detail.get("message") if isinstance(e.detail, dict) else e.detail
             run.errors.append({"step": "Employees", "item": f"{len(records)} records", "message": str(detail)})
             rep = {"people_imported": 0, "rejected_rows": []}
-        run.created["employees"] = rep["people_imported"]
+        if rep["people_imported"]:  # PEAKHRMS-209: a save that adds nobody reports nothing for employees
+            run.created["employees"] = rep["people_imported"]
         for rj in rep["rejected_rows"]:
             run.errors.append({"step": "Employees", "item": f"record {', '.join(str(n - 1) for n in rj['rows'])} ({rj['person']})",
                                "message": "; ".join(str(x) for x in rj["errors"])})
         if dropped:
             run.skip("Employees", ", ".join(sorted(dropped)), "not saved by the setup: employee numbers come from the number series; pay (monthly_gross) comes with payroll; "
                      "other keys are not employee fields")
+
+    run.finish()
 
     # ---- step 10: what the review would say with this data
     rv = sr.review(ctx, None)
@@ -536,22 +619,27 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
 
     saved = not dry_run and not run.errors
     new_records = sum(run.created.values())
+    changed = sum(run.updated.values())
     if saved:
-        if new_records:
-            record(ctx, "create", "setup-wizard", None, None, {"created": run.created, "effective_from": start.isoformat()},
-                   "Company setup wizard submit")
+        if new_records or changed:
+            record(ctx, "create", "setup-wizard", None, None, {"created": run.created, "updated": run.updated,
+                                                                "effective_from": start.isoformat()}, "Company setup wizard submit")
         ctx.db.commit()
     else:
         ctx.db.rollback()
+    not_saved = len(run.skipped)
     if run.errors:
         message = f"{len(run.errors)} problem(s): fix them and submit again. Nothing was saved."
-    elif not new_records:
+    elif not new_records and not changed:
         message = "Nothing new: everything in the wizard is already saved."
     elif dry_run:
-        message = f"Check passed: {new_records} new record(s) to save. Nothing was saved (dry run): submit with dry_run=false to save."
+        message = f"Check passed: {new_records} new and {changed} changed record(s) to save. Nothing was saved yet."
     else:
-        message = f"Saved {new_records} new record(s)."
+        message = f"Saved: {new_records} new, {changed} changed."
     if run.existing and not run.errors:
         message += f" {sum(run.existing.values())} already saved earlier."
+    if not_saved and not run.errors:
+        message += f" {not_saved} item(s) not saved: see the list."
     return {"dry_run": dry_run, "saved": saved, "message": message, "effective_from": start, "created": run.created,
-            "already_saved": run.existing, "errors": run.errors, "left_for_client": run.skipped, "review": review}
+            "updated": run.updated, "already_saved": run.existing, "not_saved": not_saved, "errors": run.errors,
+            "left_for_client": run.skipped, "review": review}
