@@ -58,3 +58,33 @@ test('the saved tree read back from the server is counted and flattened at any d
   assert.deepEqual(lines.find(l => l.code === 'C'), { depth: 3, kind: 'outlet', code: 'C', name: 'Cafe', site: 'S1' });
   assert.deepEqual(countTree(undefined), { companies: 0, outlets: 0, sites: 0 });
 });
+
+test('PEAKHRMS-208: upper-case BLOCKER from the server is listed as a go-live blocker', async () => {
+  const { serverBlockers } = await import('../src/hrmsApi.js');
+  const review = { issues: [{ severity: 'BLOCKER', step: 4, message: 'MMR has no salary account' }, { severity: 'WARNING', step: 7, message: 'x' }, { severity: 'blocker', step: 1, message: 'y' }] };
+  assert.deepEqual(serverBlockers(review).map(i => i.message), ['MMR has no salary account', 'y']);
+  assert.deepEqual(serverBlockers(undefined), []);
+});
+
+test('PEAKHRMS-226: the full account number is sent to the server but never kept in the wizard data', async () => {
+  const { keepAccountNumber, withAccountNumbers, forgetAccountNumbers } = await import('../src/bankNumbers.js');
+  const data = { companySetup: { banks: [{ id: 7, last4: '5678' }, { id: 8, last4: '1111' }] } };
+  keepAccountNumber(7, '11220100045678');
+  const sent = withAccountNumbers(data);
+  assert.equal(sent.companySetup.banks[0].account, '11220100045678');
+  assert.equal(sent.companySetup.banks[1].account, undefined);
+  assert.equal(JSON.stringify(data).includes('11220100045678'), false);
+  forgetAccountNumbers();
+});
+
+test('PEAKHRMS-230: the saved setup from the server replaces the screen data', async () => {
+  const { fromServer } = await import('../src/serverSetup.js');
+  const doc = { saved: true, companySetup: { entities: [{ code: 'MMR', name: 'Munnar Mist Resorts Pvt Ltd', signatories: [{ name: 'A', from: '2026-04-01' }] }],
+    departments: [{ code: 'LND', active: false, cost: 'CC-LND-02' }], designations: [{ code: 'GRA', grade: 'G2' }], holidays: [{ name: 'Republic Day', type: 'National' }] } };
+  const out = fromServer(doc, { users: [{ email: 'a@b' }], entities: [{ code: 'OLD' }] });
+  assert.equal(out.entities[0].id, 'MMR');
+  assert.equal(out.entities.length, 1);
+  assert.equal(out.departments[0].active, false);
+  assert.equal(out.designations[0].grade, 'G2');
+  assert.equal(out.users[0].email, 'a@b');
+});

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Check, CloudUpload, Database, LogIn, LogOut, RefreshCw, Rocket, SearchCheck, Server } from 'lucide-react';
-import { ApiError, countTree, goLive, saveToken, savedToken, serverAudit, serverHealth, serverReview, signIn, submitSetup, summarise, treeLines, wizardStepFor } from './hrmsApi.js';
+import { AlertCircle, AlertTriangle, Check, CloudUpload, Database, Download, LogIn, LogOut, RefreshCw, Rocket, SearchCheck, Server } from 'lucide-react';
+import { ApiError, countTree, goLive, loadSetup, saveToken, savedToken, serverAudit, serverBlockers, serverHealth, serverReview, signIn, submitSetup, summarise, treeLines, wizardStepFor } from './hrmsApi.js';
 
 // Step 10 when the HRMS API is configured (see hrmsApi.js). The wizard keeps everything in the browser until here;
 // this panel sends it in one request: Check (dry run) -> Save (one transaction, all or nothing) -> Go live.
 // Saving again is safe: the server adds only what is new (e.g. a company added below another one) and never duplicates.
-export function BackendSetupPanel({ ui, snapshot, goLiveDate, live, onLive, setStep, notify }) {
+export function BackendSetupPanel({ ui, snapshot, goLiveDate, live, onLive, setStep, notify, onLoadSaved }) {
   const { Btn, Section, Pill } = ui;
   const [token, setToken] = useState(savedToken());
   const [busy, setBusy] = useState('');
@@ -15,12 +15,25 @@ export function BackendSetupPanel({ ui, snapshot, goLiveDate, live, onLive, setS
   const [login, setLogin] = useState({ email: '', password: '' });
   const [health, setHealth] = useState(null); // null = checking, false = not reachable
   const [stored, setStored] = useState(null); // what the server has: { review, audit, at }
+  const [onServer, setOnServer] = useState(null); // PEAKHRMS-221: read from the server on opening, { saved, live, review, at }
 
   useEffect(() => {
     let alive = true;
     serverHealth().then(h => alive && setHealth(h)).catch(() => alive && setHealth(false));
     return () => { alive = false; };
   }, []);
+
+  // PEAKHRMS-221: after a refresh or a new sign-in, read the saved state and go-live status from the server itself
+  const readServer = async () => {
+    const [doc, rv] = await Promise.all([loadSetup({ token }), serverReview({ token })]);
+    const state = { saved: Boolean(doc.saved), live: Boolean(doc.companySetup?.live), review: rv, doc, at: new Date() };
+    setOnServer(state); setSaved(state.saved);
+    return state;
+  };
+  useEffect(() => {
+    if (!token) return;
+    readServer().catch(fail);
+  }, [token]);
 
   const fail = error => {
     if (error instanceof ApiError && error.status === 401) { saveToken(''); setToken(''); }
@@ -39,14 +52,19 @@ export function BackendSetupPanel({ ui, snapshot, goLiveDate, live, onLive, setS
   const check = () => run('check', async () => {
     const out = await submitSetup(snapshot(), { token, save: false });
     const nothingNew = out.errors.length === 0 && newCount(out) === 0;
-    setResult(out); setSaved(nothingNew);
-    notify(out.errors.length ? `${out.errors.length} problem(s) found by the server` : nothingNew ? 'Everything is already saved on the server' : `${newCount(out)} new record(s) ready to save`);
+    setResult(out); if (nothingNew) setSaved(true);
+    notify(out.errors.length ? `${out.errors.length} problem(s) found by the server` : nothingNew ? 'Everything is already saved on the server' : `${newCount(out)} new or changed record(s) ready to save`);
   });
   const save = () => run('save', async () => {
     const out = await submitSetup(snapshot(), { token, save: true });
     setResult(out); setSaved(Boolean(out.saved));
-    notify(out.saved ? `Saved on the server: ${newCount(out)} new record(s)` : 'Not saved: fix the problems listed');
-    if (out.saved) setStored({ review: await serverReview({ token }), audit: await serverAudit(8, { token }), at: new Date() });
+    notify(out.saved ? (out.not_saved ? `Saved, ${out.not_saved} item(s) not saved` : 'Saved on the server') : 'Not saved: fix the problems listed');
+    if (out.saved) { await readServer(); setStored({ review: await serverReview({ token }), audit: await serverAudit(8, { token }), at: new Date() }); }
+  });
+  const loadIntoScreens = () => run('loadforms', async () => {
+    const state = await readServer();
+    onLoadSaved(state.doc);
+    notify(state.saved ? 'Saved setup loaded into the screens' : 'Nothing saved on the server yet');
   });
   const loadStored = () => run('load', async () => {
     const [rv, audit] = await Promise.all([serverReview({ token }), serverAudit(8, { token })]);
@@ -58,10 +76,15 @@ export function BackendSetupPanel({ ui, snapshot, goLiveDate, live, onLive, setS
     notify('Go-live recorded on the server');
   });
 
-  const review = result?.review;
+  const review = onServer?.review || result?.review;
+  const blockers = serverBlockers(review);
   const clean = result && result.errors.length === 0;
   const pending = clean && result.dry_run && newCount(result) > 0;
-  const canLive = saved && review?.can_go_live && goLiveDate && !live;
+  const isLive = live || onServer?.live;
+  const canLive = saved && review?.can_go_live && goLiveDate && !isLive;
+  const heading = !result ? '' : result.errors.length ? 'Not saved' : result.saved
+    ? (result.not_saved ? `Saved, ${result.not_saved} item(s) not saved` : 'Saved')
+    : newCount(result) ? 'Checked: not saved yet' : 'Already saved on the server';
 
   const strip = <div className="ob-checklist"><div className={health ? 'pass' : 'block'}><span><Server size={16} /></span>
     <div><strong>{health === null ? 'Checking the HRMS server…' : health ? 'Connected to the HRMS server' : 'HRMS server not reachable'}</strong>
@@ -86,27 +109,32 @@ export function BackendSetupPanel({ ui, snapshot, goLiveDate, live, onLive, setS
     {problem && <p className="gw-error" role="alert">{problem}</p>}
     <div className="ob-section__actions">
       <Btn icon={SearchCheck} disabled={Boolean(busy) || live} onClick={check}>{busy === 'check' ? 'Checking…' : 'Check with server'}</Btn>
-      <Btn primary icon={CloudUpload} disabled={Boolean(busy) || !pending || live} onClick={save}>{busy === 'save' ? 'Saving…' : pending ? `Save ${newCount(result)} new to server` : saved ? 'Saved' : 'Save to server'}</Btn>
+      <Btn primary icon={CloudUpload} disabled={Boolean(busy) || !pending || isLive} onClick={save}>{busy === 'save' ? 'Saving…' : pending ? `Save ${newCount(result)} to server` : saved ? 'Saved' : 'Save to server'}</Btn>
       <Btn icon={Database} disabled={Boolean(busy)} onClick={loadStored}>{busy === 'load' ? 'Loading…' : 'Show what the server has'}</Btn>
-      <Btn primary icon={Rocket} disabled={Boolean(busy) || !canLive} onClick={launch}>{busy === 'golive' ? 'Going live…' : live ? 'Live' : 'Go live on server'}</Btn>
+      {onLoadSaved && <Btn icon={Download} disabled={Boolean(busy)} onClick={loadIntoScreens}>{busy === 'loadforms' ? 'Loading…' : 'Load saved setup into the screens'}</Btn>}
+      <Btn primary icon={Rocket} disabled={Boolean(busy) || !canLive} onClick={launch}>{busy === 'golive' ? 'Going live…' : isLive ? 'Live' : 'Go live on server'}</Btn>
     </div>
+    {onServer && <div className="ob-checklist" aria-live="polite"><div className={onServer.saved ? 'pass' : 'block'}><span>{onServer.saved ? <Check size={16} /> : <AlertCircle size={16} />}</span>
+      <div><strong>{onServer.live ? 'Live on the server' : onServer.saved ? 'Saved on the server' : 'Nothing saved on the server yet'}</strong>
+        <p>Read from the server at {onServer.at.toLocaleTimeString()}: {blockers.length ? `${blockers.length} go-live blocker(s), listed below` : 'no go-live blockers'}.</p></div>
+      <Pill tone={onServer.saved ? 'green' : 'neutral'}>{onServer.saved ? 'Saved' : 'Not saved'}</Pill></div></div>}
     {result && <div className="ob-checklist" aria-live="polite">
       <div className={clean ? 'pass' : 'block'}><span>{clean ? <Check size={16} /> : <AlertCircle size={16} />}</span>
-        <div><strong>{result.saved ? 'Saved' : result.dry_run ? 'Checked (nothing saved yet)' : 'Not saved'}</strong><p>{summarise(result)}</p></div>
+        <div><strong>{heading}</strong><p>{summarise(result)}</p></div>
         <Pill tone={clean ? 'green' : 'neutral'}>{clean ? 'No problems' : `${result.errors.length} problems`}</Pill></div>
       {result.errors.map((e, i) => <div key={`e${i}`} className="block"><span><AlertCircle size={16} /></span>
         <div><strong>{e.step}: {e.item}</strong><p>{e.message}</p></div><Btn compact onClick={() => setStep(wizardStepFor(e.step))}>Fix now</Btn></div>)}
-      {review && review.issues.filter(i => i.severity === 'blocker').map((i, n) => <div key={`b${n}`} className="block"><span><AlertCircle size={16} /></span>
-        <div><strong>Go-live blocker</strong><p>{i.message}</p></div><Pill>Server review</Pill></div>)}
-      {result.left_for_client.map((s, i) => <div key={`l${i}`} className="pass"><span><Check size={16} /></span>
-        <div><strong>{s.step}: {s.item}</strong><p>{s.message}</p></div><Pill>Later</Pill></div>)}
+      {result.left_for_client.map((s, i) => <div key={`l${i}`} className="block"><span><AlertTriangle size={16} /></span>
+        <div><strong>{s.step}: {s.item}</strong><p>{s.message}</p></div><Btn compact onClick={() => setStep(wizardStepFor(s.step))}>Not saved</Btn></div>)}
     </div>}
+    {blockers.length > 0 && <div className="ob-checklist" aria-live="polite">{blockers.map((i, n) => <div key={`b${n}`} className="block"><span><AlertCircle size={16} /></span>
+      <div><strong>Go-live blocker (step {i.step})</strong><p>{i.message}</p></div><Btn compact onClick={() => setStep(i.step || 10)}>Fix now</Btn></div>)}</div>}
     {saved && review && !review.can_go_live && <p><small>Saved. Go-live opens when the server's blockers above are resolved.</small></p>}
     {stored && <StoredOnServer stored={stored} onReload={loadStored} Btn={Btn} Pill={Pill} />}
   </Section>;
 }
 
-function newCount(result) { return Object.values(result?.created || {}).reduce((a, b) => a + b, 0); }
+function newCount(result) { return [result?.created, result?.updated].flatMap(o => Object.values(o || {})).reduce((a, b) => a + b, 0); }
 
 // Read back from the server's database (not from this browser): counts, the saved tree and the latest audit entries.
 function StoredOnServer({ stored, onReload, Btn, Pill }) {

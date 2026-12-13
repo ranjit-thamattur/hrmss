@@ -72,6 +72,16 @@ export function submitSetup(snapshot, { save = false, ...opts } = {}) {
     .then(({ data }) => data);
 }
 
+// PEAKHRMS-230: what is saved on the server, in the wizard's own shape (empty lists before the first save).
+export function loadSetup(opts = {}) {
+  return request('/api/setup/wizard', opts).then(({ data }) => data);
+}
+
+// PEAKHRMS-208: the server sends BLOCKER / WARNING in capitals.
+export function serverBlockers(review) {
+  return ((review && review.issues) || []).filter(i => String(i.severity).toLowerCase() === 'blocker');
+}
+
 export function goLive(goLiveDate, opts = {}) {
   return request('/api/setup/go-live', { ...opts, method: 'POST', body: { go_live_date: goLiveDate, note: 'Company setup wizard' } })
     .then(({ data }) => data);
@@ -88,8 +98,8 @@ export function wizardStepFor(serverStep) { return STEP[serverStep] || 10; }
 export function summarise(result) {
   if (!result) return '';
   const list = obj => Object.entries(obj || {}).filter(([, v]) => v).map(([k, v]) => `${v} ${k.replace(/-/g, ' ')}`).join(', ');
-  const created = list(result.created), already = list(result.already_saved);
-  return [result.message, created && `New: ${created}.`, already && `Already on the server: ${already}.`].filter(Boolean).join(' ');
+  const created = list(result.created), updated = list(result.updated), already = list(result.already_saved);
+  return [result.message, created && `New: ${created}.`, updated && `Changed: ${updated}.`, already && `Already on the server: ${already}.`].filter(Boolean).join(' ');
 }
 
 // ---- Read back from the server: proof on screen that the data is really stored there ----
