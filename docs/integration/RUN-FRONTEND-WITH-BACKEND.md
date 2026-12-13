@@ -35,7 +35,7 @@ Open http://127.0.0.1:5173/ → HR Manager preview → **Company setup** → ste
 2. **Check with server**: the server runs every rule; the list shows problems (each with *Fix now*), go-live blockers from the server's
    review, and what is left for the client (PAN, PF/ESI numbers, bank accounts).
 3. Fix problems in their steps, come back, Check again until it says *No problems*.
-4. **Save to server**: everything is saved in one request. Saving again later adds only what is new (e.g. a company added with *Add company below*); nothing is duplicated. Edits to already-saved records are listed, not applied (they need an effective date and reason).
+4. **Save to server**: everything is saved in one request. Saving again adds what is new and saves a changed value as a new version from today (history and audit kept); nothing is duplicated. In a new browser, **Load saved setup into the screens** fills the steps from the database (bank: last 4 digits only). Edits to already-saved records are listed, not applied (they need an effective date and reason).
 5. **Go live on server** opens when the server's review has no blockers (enter PAN and salary account first).
 
 Check the result in Swagger (http://localhost:8001/docs) or Postman (`postman/Company-Setup.postman_collection.json`, skip 1.x).

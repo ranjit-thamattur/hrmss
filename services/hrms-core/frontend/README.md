@@ -495,7 +495,7 @@ blockers, and what is left for the client) → **Save N new to server** (`dry_ru
 **Show what the server has** (reads the saved tree, counts and latest audit entries back from the server's database) →
 **Go live on server** (`POST /api/setup/go-live`). After the first save, adding e.g. a company with *Add company below* and
 saving again adds only that company: the server reuses records it already has (same code) and never duplicates. A change to an
-already-saved record (e.g. a renamed short name) is listed, not applied: saved records change with an effective date and reason.
+already-saved record (e.g. a renamed short name) is saved as a new version from today, with history and an audit entry (PEAKHRMS-230).
 
 **Data handling.** The token is kept in `sessionStorage` only (this tab). Nothing new is written to `localStorage`.
 Bank accounts: the screen still keeps only the last 4 digits, so the server lists them for the client to enter.

@@ -20,7 +20,8 @@ The screens keep every step in the browser (state / localStorage). Only the last
 ```
 POST /api/setup/wizard/submit?dry_run=true     "Check": every rule runs; nothing is saved
 POST /api/setup/wizard/submit?dry_run=false    "Submit": saves ALL of it in one transaction, or nothing (422 + the problems).
-                                               Saving again adds only what is new; nothing is duplicated.
+                                               Saving again adds what is new and updates what changed (new version from today).
+GET  /api/setup/wizard                         "Load": the saved setup in the wizard's own keys (PAN/bank masked: last 4 only)
 ```
 
 Body: the wizard JSON, format `peak-hrms.setup-preview`, `schemaVersion: 1` (example: `postman/samples/demo-company-setup.json`).

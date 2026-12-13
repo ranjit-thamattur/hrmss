@@ -97,5 +97,4 @@ SELECT at, actor, action, resource, rid, after->>'code' AS code FROM audit_log O
 | Red bar "HRMS server not reachable" | Backend not running or still starting: `docker compose -p peak-hrms-empty ps`, wait, reload the page. |
 | No server panel in step 10 at all | `.env.local` missing or the dev server was started before it: stop it (Ctrl+C) and start again. |
 | "Sign-in failed" | Run the `local-admin` command again. |
-| Check lists "already saved; not changed here" | You edited a company or outlet that was saved before. Saving adds new records only; a saved record is changed with an effective date and reason (Swagger `PUT /api/setup/legal-entities/{rid}`). |
 | Adminer won't open on 8082 | Start it: `API_PORT=8001 DB_PORT=5433 COGNITO_PORT=9230 ADMINER_PORT=8082 SEED_DEMO=false docker compose -p peak-hrms-empty --profile tools up -d adminer` |
