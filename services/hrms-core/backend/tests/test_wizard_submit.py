@@ -42,7 +42,9 @@ def wizard(prefix: str = "WZ", category: str = "Hotel") -> dict:
 
 
 def _codes(c, admin, resource: str, code: str) -> list:
-    return c.get(f"/api/setup/{resource}", params={"code": code}, headers=admin).json()["items"]
+    from app.core.specs import SPECS  # each resource has its own address (shifts: /api/hr/shifts) - PEAKHRMS-209
+
+    return c.get(SPECS[resource].path, params={"code": code}, headers=admin).json()["items"]
 
 
 def test_dry_run_checks_everything_and_saves_nothing(app_client, admin):
@@ -88,8 +90,11 @@ def test_submit_saves_the_whole_tree_in_one_go(app_client, admin):
     assert third["saved"] is True and third["created"] == {"legal-entities": 1}, third
     acc = _codes(c, admin, "legal-entities", "WZACC")[0]
     assert acc["parent_legal_entity_rid"] == alpha["rid"] and acc["entity_level"] == "SUB_ENTITY"
-    assert any("short_name" in x["message"] for x in third["left_for_client"])  # a change to a saved record is listed, not applied
-    assert _codes(c, admin, "legal-entities", "WZA")[0]["short_name"] == "Alpha"
+    # PEAKHRMS-230: a changed value is saved as a new version from today (history kept), not just listed
+    assert third["updated"] == {"legal-entities": 1}, third
+    assert _codes(c, admin, "legal-entities", "WZA")[0]["short_name"] == "Alpha renamed"
+    hist = c.get(f"/api/setup/legal-entities/{alpha['rid']}/history", headers=admin)
+    assert hist.status_code == 200 and len(hist.json()) >= 2, hist.text
 
 
 def test_one_bad_item_means_nothing_is_saved(app_client, admin):
@@ -210,7 +215,8 @@ def console_export(prefix: str = "NX") -> dict:
             "holidayCoverage": True,
             "weeklyOffs": [{"code": f"{prefix}SUN", "name": "Every Sunday", "scope": "All"}],
             "employeeImport": {"importedRecords": [
-                {"employee_number": "X-1", "first_name": "Demo", "last_name": "Cart", "date_of_joining": START, "legal_entity_code": a,
+                {"employee_number": "X-1", "first_name": "Demo", "last_name": "Cart", "date_of_birth": "1995-05-05" if prefix == "NX" else "1996-06-06", "gender": "female",
+                 "date_of_joining": START, "legal_entity_code": a,
                  "location_code": f"{prefix}-C", "department_code": f"{prefix}FO", "designation_code": f"{prefix}FOE", "monthly_gross": 20000},
             ]},
         },
@@ -248,3 +254,56 @@ def test_job_outlet_must_belong_to_the_entity(app_client, admin):
     assert r.status_code == 200
     errs = [e for e in r.json()["errors"] if e["step"] == "Employees"]
     assert errs and "belongs to legal entity" in errs[0]["message"]
+
+
+def test_load_returns_what_is_saved_and_every_value_survives(app_client, admin):
+    """PEAKHRMS-230 load, PEAKHRMS-228 values kept, PEAKHRMS-222 nothing changed silently."""
+    c = app_client
+    doc = wizard("LV")
+    cs = doc["companySetup"]
+    cs["entities"][0]["signatories"][0]["from"] = (date.today() - timedelta(days=200)).isoformat()
+    cs["departments"] = [{"code": "LVFO", "name": "Front Office", "cost": "CC-FO-01", "entities": ["LVA"]},
+                         {"code": "LVLN", "name": "Laundry", "cost": "CC-LN-02", "entities": ["LVA"], "active": False}]
+    cs["grades"] = [{"code": "LVG2", "name": "Associate"}]
+    cs["designations"] = [{"code": "LVGRA", "name": "Guest Relations Associate", "department": "Front Office", "grade": "LVG2"}]
+    cs["holidays"] = [{"date": "26 Jan 2027", "name": "Republic Day", "type": "National"}, {"date": "2027-04-14", "name": "Vishu", "type": "Optional"}]
+    cs["banks"] = [{"entity": "a", "usage": "Salary", "bank": "Demo Bank", "branch": "Ooty", "ifsc": "DEMO0001234", "account": "112201000456"}]
+    r = c.post(URL, params={"dry_run": False}, json=doc, headers=admin)
+    assert r.status_code == 200 and r.json()["saved"], r.text
+
+    got = c.get("/api/setup/wizard", headers=admin)
+    assert got.status_code == 200, got.text
+    w = got.json()["companySetup"]
+    deps = {d["code"]: d for d in w["departments"]}
+    assert deps["LVFO"]["cost"] == "CC-FO-01" and deps["LVFO"]["active"] is True
+    assert deps["LVLN"]["active"] is False  # turned off in the wizard -> saved inactive
+    assert next(x for x in w["designations"] if x["code"] == "LVGRA")["grade"] == "LVG2"
+    types = {h["name"]: h["type"] for h in w["holidays"]}
+    assert types["Republic Day"] == "National" and types["Vishu"] == "Optional"
+    alpha = next(e for e in w["entities"] if e["code"] == "LVA")
+    assert alpha["signatories"][0]["from"] == cs["entities"][0]["signatories"][0]["from"]  # "authorised from" kept
+    bank = next(b for b in w["banks"] if b["entity"] == "LVA")
+    assert bank["last4"] == "0456" and bank["accountOnFile"] is True and "112201000456" not in got.text
+
+    # saved again from what the screens loaded (no full account number any more): nothing new, nothing lost
+    again = c.post(URL, params={"dry_run": False}, json=doc | {"companySetup": {**cs, "banks": [{**cs["banks"][0], "account": ""}]}},
+                   headers=admin).json()
+    assert again["saved"] and again["created"] == {} and again.get("updated", {}) == {}, again
+    assert not any(i["step"] == "Bank accounts" for i in again["left_for_client"]), again["left_for_client"]
+
+    # turn Laundry back on and change Front Office's cost centre: only those two records change
+    cs2 = {**cs, "departments": [{**cs["departments"][0], "cost": "CC-FO-09"}, {**cs["departments"][1], "active": True}]}
+    third = c.post(URL, params={"dry_run": False}, json=doc | {"companySetup": cs2}, headers=admin).json()
+    assert third["saved"] and third["updated"] == {"departments": 2}, third
+    deps = {d["code"]: d for d in c.get("/api/setup/wizard", headers=admin).json()["companySetup"]["departments"]}
+    assert deps["LVFO"]["cost"] == "CC-FO-09" and deps["LVLN"]["active"] is True
+
+    # rename the company (a new version from today): the signatory is NOT reported as "before the company's start"
+    cs3 = {**cs2, "entities": [{**cs["entities"][0], "short": "LV renamed"}, *cs["entities"][1:]]}
+    fourth = c.post(URL, params={"dry_run": False}, json=doc | {"companySetup": cs3}, headers=admin).json()
+    assert fourth["saved"] and fourth["updated"] == {"legal-entities": 1}, fourth
+    assert not any("signatory" in i["item"] for i in fourth["left_for_client"]), fourth["left_for_client"]
+
+
+def test_load_needs_sign_in(app_client):
+    assert app_client.get("/api/setup/wizard").status_code == 401

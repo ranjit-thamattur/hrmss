@@ -93,7 +93,7 @@ def build(doc: dict, title: str) -> dict:
                 req(f"2.6 One outlet: {first_outlet}", "GET", "/api/setup/outlets", query={"code": first_outlet}),
                 req("2.7 Departments", "GET", "/api/setup/departments"),
                 req("2.8 Designations", "GET", "/api/setup/designations"),
-                req("2.9 Shifts", "GET", "/api/setup/shifts"),
+                req("2.9 Shifts", "GET", "/api/hr/shifts"),
                 req("2.10 Employee number series", "GET", "/api/setup/number-series"),
                 req("2.11 Employees: people", "GET", "/api/setup/persons", query={"size": 100}),
                 req("2.12 Employees: jobs (each placed at an outlet; the site follows)", "GET", "/api/hr/employment-assignments", query={"size": 100}),

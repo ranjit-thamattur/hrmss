@@ -484,7 +484,9 @@
           "designation_code": "STW",
           "employment_type_code": "PERM",
           "shift_code": "MOR",
-          "weekly_off_code": "ROT1"
+          "weekly_off_code": "ROT1",
+          "date_of_birth": "1994-03-12",
+          "gender": "female"
         },
         {
           "first_name": "Ravi",
@@ -497,7 +499,9 @@
           "designation_code": "CMS",
           "employment_type_code": "PERM",
           "shift_code": "GEN",
-          "weekly_off_code": "SUN"
+          "weekly_off_code": "SUN",
+          "date_of_birth": "1990-11-02",
+          "gender": "male"
         }
       ]
     },
