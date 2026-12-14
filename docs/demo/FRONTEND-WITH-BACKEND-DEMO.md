@@ -3,7 +3,7 @@
 ## The idea in one picture
 
 ```
-Browser (Niraj's screens, port 5173)  --one request-->  HRMS API (port 8001)  -->  Postgres database
+Browser (Niraj's screens, port 5173)  --one request-->  HRMS API (your stack, port 8011)  -->  Postgres database
    steps 1-9: data stays in the browser                 checks every rule           stores it
    step 10:  Check / Save / Show what the server has     answers with results  <--   reads it back
 ```
@@ -19,14 +19,16 @@ Everything you show happens in **step 10** of the company setup. Three things on
 
 ```bash
 cd ~/Downloads/PeakAI/hrms_HV/hrmss
-# backend: empty deployment on 8001, plus the database viewer (Adminer) on 8082
-docker compose -p peak-hrms-empty down -v
-API_PORT=8001 DB_PORT=5433 COGNITO_PORT=9230 ADMINER_PORT=8082 SEED_DEMO=false \
-  docker compose -p peak-hrms-empty --profile tools up -d --build
-docker compose -p peak-hrms-empty exec api python -m app.admin local-admin setup.admin@example.com
+# backend + the database viewer (Adminer, port 8092)
+# Your OWN test stack: own project, own image, own ports. It never touches the shared Company Setup server
+# (project peak-hrms-empty on 8001) and never wipes anything: a new project name = a new, empty database.
+export P=hrms-aryu-$(date +%m%d-%H%M)        # write down the name it prints:  echo $P
+API_IMAGE=peak-hrms-api:aryu-test API_PORT=8011 DB_PORT=5443 COGNITO_PORT=9240 ADMINER_PORT=8092 SEED_DEMO=false \
+  docker compose -p $P --profile tools up -d --build
+docker compose -p $P exec api python -m app.admin local-admin setup.admin@example.com
 
 # frontend: switch the API on (only once)
-printf 'VITE_HRMS_API=on\nVITE_API_PROXY_TARGET=http://localhost:8001\n' > services/hrms-core/frontend/.env.local
+printf 'VITE_HRMS_API=on\nVITE_API_PROXY_TARGET=http://localhost:8011\n' > services/hrms-core/frontend/.env.local
 npm --prefix services/hrms-core/frontend install
 npm --prefix services/hrms-core/frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
@@ -56,20 +58,20 @@ Open http://127.0.0.1:5173/?screen=W4 → choose **Master admin** → **Company 
 
 ```bash
 # open a SQL prompt inside the database container (type \q to leave)
-docker compose -p peak-hrms-empty exec db psql -U hrms -d hrms_hv
+docker compose -p $P exec db psql -U hrms -d hrms_hv
 
 # or run one query and come back
-docker compose -p peak-hrms-empty exec db psql -U hrms -d hrms_hv -c "SELECT code, registered_name, entity_level FROM legal_entities WHERE valid_to IS NULL;"
-docker compose -p peak-hrms-empty exec db psql -U hrms -d hrms_hv -c "SELECT o.code, o.name, e.code AS company FROM outlets o JOIN legal_entities e ON e.rid=o.legal_entity_rid AND e.valid_to IS NULL WHERE o.valid_to IS NULL;"
-docker compose -p peak-hrms-empty exec db psql -U hrms -d hrms_hv -c "SELECT at, actor, action, resource, after->>'code' AS code FROM audit_log ORDER BY at DESC LIMIT 10;"
-docker compose -p peak-hrms-empty exec -T db psql -U hrms -d hrms_hv < docs/demo/adminer-queries.sql   # all queries A-D
+docker compose -p $P exec db psql -U hrms -d hrms_hv -c "SELECT code, registered_name, entity_level FROM legal_entities WHERE valid_to IS NULL;"
+docker compose -p $P exec db psql -U hrms -d hrms_hv -c "SELECT o.code, o.name, e.code AS company FROM outlets o JOIN legal_entities e ON e.rid=o.legal_entity_rid AND e.valid_to IS NULL WHERE o.valid_to IS NULL;"
+docker compose -p $P exec db psql -U hrms -d hrms_hv -c "SELECT at, actor, action, resource, after->>'code' AS code FROM audit_log ORDER BY at DESC LIMIT 10;"
+docker compose -p $P exec -T db psql -U hrms -d hrms_hv < docs/demo/adminer-queries.sql   # all queries A-D
 ```
 
-Watch the API while you click (each request prints a line): `docker compose -p peak-hrms-empty logs -f api`
+Watch the API while you click (each request prints a line): `docker compose -p $P logs -f api`
 
 ## Adminer: the database itself
 
-Open http://localhost:8082 → System **PostgreSQL** · Server **db** · Username **hrms** · Password **hrms** · Database **hrms_hv** → **Login**.
+Open http://localhost:8092 → System **PostgreSQL** · Server **db** · Username **hrms** · Password **hrms** · Database **hrms_hv** → **Login**.
 Left menu → **SQL command** → paste → **Execute**. (The "Rows ~ -1" column on the table list is only an estimate: ignore it.)
 The same queries are in `docs/demo/adminer-queries.sql`.
 
@@ -94,7 +96,7 @@ SELECT at, actor, action, resource, rid, after->>'code' AS code FROM audit_log O
 
 | You see | Fix |
 |---|---|
-| Red bar "HRMS server not reachable" | Backend not running or still starting: `docker compose -p peak-hrms-empty ps`, wait, reload the page. |
+| Red bar "HRMS server not reachable" | Backend not running or still starting: `docker compose -p $P ps`, wait, reload the page. |
 | No server panel in step 10 at all | `.env.local` missing or the dev server was started before it: stop it (Ctrl+C) and start again. |
 | "Sign-in failed" | Run the `local-admin` command again. |
-| Adminer won't open on 8082 | Start it: `API_PORT=8001 DB_PORT=5433 COGNITO_PORT=9230 ADMINER_PORT=8082 SEED_DEMO=false docker compose -p peak-hrms-empty --profile tools up -d adminer` |
+| Adminer won't open on 8092 | Start it: `API_IMAGE=peak-hrms-api:aryu-test API_PORT=8011 DB_PORT=5443 COGNITO_PORT=9240 ADMINER_PORT=8092 SEED_DEMO=false docker compose -p $P --profile tools up -d adminer` |

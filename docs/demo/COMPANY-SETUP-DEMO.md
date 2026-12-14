@@ -3,19 +3,21 @@
 Shows: the wizard's **one** final request saves a whole company structure (any depth, shared premises), all or nothing.
 Sign-in is Cognito's (Renjith), so this demo starts with a token.
 
-## Reset to a fresh start (before every run, ~1 minute)
+## A fresh, empty server for each run (~1 minute; nothing is wiped)
 
 ```bash
 cd ~/Downloads/PeakAI/hrms_HV/hrmss
-docker compose -p peak-hrms-empty down -v
-API_PORT=8001 DB_PORT=5433 COGNITO_PORT=9230 ADMINER_PORT=8082 SEED_DEMO=false \
-  docker compose -p peak-hrms-empty up -d --build          # --build only after new code
-curl -s localhost:8001/api/health                          # repeat until it answers
-docker compose -p peak-hrms-empty exec api python -m app.admin local-admin setup.admin@example.com
+# Your OWN test stack: own project, own image, own ports. It never touches the shared Company Setup server
+# (project peak-hrms-empty on 8001) and never wipes anything: a new project name = a new, empty database.
+export P=hrms-aryu-$(date +%m%d-%H%M)        # write down the name it prints:  echo $P
+API_IMAGE=peak-hrms-api:aryu-test API_PORT=8011 DB_PORT=5443 COGNITO_PORT=9240 ADMINER_PORT=8092 SEED_DEMO=false \
+  docker compose -p $P --profile tools up -d --build
+curl -s localhost:8011/api/health                          # repeat until it answers
+docker compose -p $P exec api python -m app.admin local-admin setup.admin@example.com
 ```
 
 Postman (desktop app): import `postman/Company-Setup.postman_collection.json` (or the Hotel Vivek collection you were sent; not in
-the repo) and `postman/company-setup-local.postman_environment.json`; pick the environment **Peak HRMS company setup (localhost:8001)**;
+the repo) and `postman/company-setup-local.postman_environment.json`; pick the environment **Peak HRMS company setup (localhost:8001)** and change its `baseUrl` to `http://localhost:8011` (your stack);
 open **View → Show Postman Console**.
 
 ## Run: open each request, Send, read

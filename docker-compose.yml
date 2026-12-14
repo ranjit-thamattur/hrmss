@@ -45,7 +45,7 @@ services:
     build:
       context: ./services
       dockerfile: hotel_vivek_backend/Dockerfile
-    image: peak-hrms-api:local
+    image: ${API_IMAGE:-peak-hrms-api:local}   # testers: set API_IMAGE so a rebuild never replaces the shared image
     restart: unless-stopped
     depends_on:
       db:

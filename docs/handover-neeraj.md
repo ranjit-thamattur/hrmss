@@ -19,7 +19,7 @@ docker compose up --build -d          # first time ~2 min: Postgres + local Cogn
 ./scripts/smoke-test.sh               # waits for the API, signs in as every role; ends with SMOKE TEST PASSED
 ```
 - API docs (every endpoint, try it out): http://localhost:8000/docs  ·  contract for code generation: http://localhost:8000/openapi.json
-- Stop: `docker compose down` (data kept) · Start again from zero: `docker compose down -v` then `up --build -d`
+- Stop: `docker compose down` (data kept) · An empty server: start under a new project name (`-p <name>`), see RUN-LOCALLY.md
 - Logs: `docker compose logs -f api`
 - If sign-in fails on your laptop (local Cognito): `AUTH_MODE=local docker compose up --build -d`
 

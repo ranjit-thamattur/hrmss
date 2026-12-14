@@ -112,7 +112,7 @@ bash scripts/smoke-test.sh
 | Watch the API log | `docker compose logs -f api` |
 | Get new code and run it | `git pull` then `docker compose up --build -d` |
 | Stop (keep my data) | `docker compose down` |
-| Start again with fresh demo data | `docker compose down -v` then `docker compose up --build -d` |
+| An empty server for testing (nothing wiped) | `API_IMAGE=peak-hrms-api:<you>-test API_PORT=8011 DB_PORT=5443 COGNITO_PORT=9240 ADMINER_PORT=8092 docker compose -p <you>-test-<date> up -d --build` (a new project name = a new database) |
 | Create my own admin login | `docker compose exec api python -m app.admin create-admin you@example.com "Your Name"` |
 | Run the backend tests | see `README.md` → Test |
 
@@ -134,7 +134,7 @@ cp .env.example .env
 | `DEMO_PASSWORD` | Peak@12345 | you want another password for the demo logins (before the first start) |
 
 After changing `.env`: `docker compose up -d` (add `--build` if the code changed). Changing `SEED_DEMO` or
-`DEMO_PASSWORD` only matters for a fresh database (`docker compose down -v` first).
+`DEMO_PASSWORD` only matters for a new database: start under a new project name (`-p <name>`), never wipe a shared one.
 
 ## 8. When something goes wrong
 
@@ -143,10 +143,10 @@ After changing `.env`: `docker compose up -d` (add `--build` if the code changed
 | `no configuration file provided: not found` | You are not in the `hrmss` folder, or on a branch without `docker-compose.yml`. `cd hrmss`, `git status`, switch to `qa`. |
 | `Cannot connect to the Docker daemon` / `error during connect` | Start Docker Desktop and wait until it says *running*. |
 | `port is already allocated` / `address already in use` | Another program uses that port: change it in `.env` (section 7), or stop the other program. |
-| `api` keeps restarting | `docker compose logs api` and read the last lines. Often fixed by `docker compose down -v` then `up --build -d`. |
-| Sign-in returns an error | Wait 30 seconds after start. If it persists: set `AUTH_MODE=local` in `.env`, then `docker compose down -v` and `up --build -d`. |
-| `This database belongs to client ...` | The database volume is from another client: `docker compose down -v`, then start again. |
-| Old containers from an earlier version still running | `docker compose -p peak-hrms down -v`, then `docker compose up --build -d`. |
+| `api` keeps restarting | `docker compose logs api` and read the last lines. Fix the cause it names; if the database is from an older version, start under a new project name (`-p <name>`). |
+| Sign-in returns an error | Wait 30 seconds after start. If it persists: set `AUTH_MODE=local` in `.env`, then `docker compose up --build -d` under a new project name (`-p <name>`). |
+| `This database belongs to client ...` | The database volume is from another client: start under a new project name (`-p <name>`). |
+| Old containers from an earlier version still running | Ask before stopping a shared stack; for your own test use a new project name (`-p <name>`). |
 | `exec ./docker-entrypoint.sh: no such file` (Windows) | Line endings were changed by Git; the image fixes this itself - rebuild with `docker compose build --no-cache api`. |
 | Apple Silicon (M1/M2/M3) image error for `cognito` | Add `platform: linux/amd64` under `cognito:` in `docker-compose.yml`, or use `AUTH_MODE=local`. |
 | Everything is slow / out of disk | Docker Desktop → Settings → Resources: give 4 GB RAM; `docker system prune` removes old images. |

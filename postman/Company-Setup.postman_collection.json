@@ -13,7 +13,7 @@
   "item": [
     {
       "name": "0. Token (laptop only)",
-      "description": "In AWS the user signs in on Cognito's page and the screens get a token. On a laptop, create the admin once:\ndocker compose -p peak-hrms-empty exec api python -m app.admin local-admin setup.admin@example.com",
+      "description": "In AWS the user signs in on Cognito's page and the screens get a token. On a laptop, create the admin once:\ndocker compose -p <your test project> exec api python -m app.admin local-admin setup.admin@example.com",
       "item": [
         {
           "name": "0.1 Get a token (laptop stand-in for the Cognito sign-in)",

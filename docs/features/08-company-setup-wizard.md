@@ -28,7 +28,7 @@ engine, so every step keeps the eleven rules (dating, no overlaps, deactivate-ne
 - 10 wrong tokens in 15 minutes lock the endpoints for 15 minutes. No token configured = browser first-run off (403); the CLI
   `python -m app.admin create-admin` still works.
 - Laptops: `SETUP_TOKEN=local-setup-token` (docker-compose). With the demo data loaded there is already an admin, so first-run says
-  `needed: false`; start with `SEED_DEMO=false` and `docker compose down -v` to see it.
+  `needed: false`; start with `SEED_DEMO=false` under a new project name (`-p <name>`) to see it.
 
 ## Step 0A - Masters
 - Pack file `services/hrms-core/backend/app/masters/pack_in.yaml`, bundled with the release and loaded at every start-up:

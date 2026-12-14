@@ -4,23 +4,33 @@ The ten-step company setup keeps everything in the browser. With the API switche
 panel: **Check with server** (dry run, nothing saved) → **Save to server** (one transaction, all or nothing) → **Go live on server**.
 Errors come back per step, with **Fix now** opening that step. Switched off (the default, and on the hosted S3 demo) nothing changes.
 
-## 1. Backend: an empty deployment on port 8001
+## 0. All checks in one go (with a report of the real results)
+
+`bash scripts/check-own-stack.sh` starts your own stack (below), runs the backend tests, the Company-Setup Postman collection
+and the frontend tests and build, and writes `check-report-<project>.txt` with the branch, commit and results. Paste that report
+into the handover. The stack stays up for the screen checks.
+
+## 1. Backend: your own empty test stack on port 8011
 
 ```bash
-docker compose -p peak-hrms-empty down -v
-API_PORT=8001 DB_PORT=5433 COGNITO_PORT=9230 ADMINER_PORT=8082 SEED_DEMO=false \
-  docker compose -p peak-hrms-empty up -d --build
-docker compose -p peak-hrms-empty exec api python -m app.admin local-admin setup.admin@example.com
+# Your OWN test stack: own project, own image, own ports. It never touches the shared Company Setup server
+# (project peak-hrms-empty on 8001) and never wipes anything: a new project name = a new, empty database.
+export P=hrms-aryu-$(date +%m%d-%H%M)        # write down the name it prints:  echo $P
+API_IMAGE=peak-hrms-api:aryu-test API_PORT=8011 DB_PORT=5443 COGNITO_PORT=9240 ADMINER_PORT=8092 SEED_DEMO=false \
+  docker compose -p $P --profile tools up -d --build
+docker compose -p $P exec api python -m app.admin local-admin setup.admin@example.com
 ```
 
-## 2. Frontend: switch the API on and point the proxy at 8001
+## 2. Frontend: switch the API on and point the proxy at your stack (8011)
 
 Create `services/hrms-core/frontend/.env.local` (git ignores it):
 
 ```
 VITE_HRMS_API=on
-VITE_API_PROXY_TARGET=http://localhost:8001
+VITE_API_PROXY_TARGET=http://localhost:8011
 ```
+
+(To use the shared Company Setup server instead, put `http://localhost:8001` there. Never reset that server.)
 
 ```bash
 npm --prefix services/hrms-core/frontend install
@@ -38,7 +48,7 @@ Open http://127.0.0.1:5173/ → HR Manager preview → **Company setup** → ste
 4. **Save to server**: everything is saved in one request. Saving again adds what is new and saves a changed value as a new version from today (history and audit kept); nothing is duplicated. In a new browser, **Load saved setup into the screens** fills the steps from the database (bank: last 4 digits only). Edits to already-saved records are listed, not applied (they need an effective date and reason).
 5. **Go live on server** opens when the server's review has no blockers (enter PAN and salary account first).
 
-Check the result in Swagger (http://localhost:8001/docs) or Postman (`postman/Company-Setup.postman_collection.json`, skip 1.x).
+Check the result in Swagger (http://localhost:8011/docs) or Postman (`postman/Company-Setup.postman_collection.json`, skip 1.x).
 
 ## Hosted (AWS)
 

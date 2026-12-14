@@ -2,13 +2,13 @@
 
     python scripts/make_wizard_postman.py
       -> postman/Company-Setup.postman_collection.json      (synthetic "Demo Coast Group" from postman/samples/demo-company-setup.json)
-         postman/company-setup-local.postman_environment.json  (http://localhost:8001, the empty deployment)
+         postman/company-setup-local.postman_environment.json  (http://localhost:8001; change baseUrl to your own test stack)
 
     python scripts/make_wizard_postman.py --setup hotel-vivek.company-setup.json --out hv-company-setup.postman_collection.json
       -> the same collection with another wizard JSON as the body (keep client files OUT of the repo)
 
 Before running it on a fresh laptop deployment, create the admin once:
-    docker compose -p peak-hrms-empty exec api python -m app.admin local-admin setup.admin@example.com
+    docker compose -p <your test project> exec api python -m app.admin local-admin setup.admin@example.com
 """
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def build(doc: dict, title: str) -> dict:
         "item": [
             {"name": "0. Token (laptop only)", "description":
                 "In AWS the user signs in on Cognito's page and the screens get a token. On a laptop, create the admin once:\n"
-                "docker compose -p peak-hrms-empty exec api python -m app.admin local-admin setup.admin@example.com", "item": [
+                "docker compose -p <your test project> exec api python -m app.admin local-admin setup.admin@example.com", "item": [
                 req("0.1 Get a token (laptop stand-in for the Cognito sign-in)", "POST", "/api/auth/login",
                     {"email": "{{adminEmail}}", "password": "{{adminPassword}}"}, auth=False,
                     tests=ev("[200]", save("token", f"{J}.token"),
