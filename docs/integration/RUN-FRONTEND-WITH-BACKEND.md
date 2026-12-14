@@ -8,7 +8,10 @@ Errors come back per step, with **Fix now** opening that step. Switched off (the
 
 `bash scripts/check-own-stack.sh` starts your own stack (below), runs the backend tests, the Company-Setup Postman collection
 and the frontend tests and build, and writes `check-report-<project>.txt` with the branch, commit and results. Paste that report
-into the handover. The stack stays up for the screen checks.
+into the handover. Ports are picked automatically (8011, else 8021, ...).
+
+For a **browser demo** use `bash scripts/empty-stack.sh`: an empty server of your own, with the screens pointed at it
+(Postman leaves its demo company in the check stack's database).
 
 ## 1. Backend: your own empty test stack on port 8011
 
