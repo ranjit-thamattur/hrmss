@@ -25,9 +25,10 @@ def now() -> datetime:
 
 
 # ---------------------------------------------------------------- fixed tables (hand-written)
-class Client(Base):
-    """1 Client (tenant): one per client, created and updated from the client YAML file."""
-    __tablename__ = "clients"
+class Tenant(Base):
+    """1 Tenant: one per client deployment, created and updated from the client YAML file (table renamed from
+    "clients" in migration 0005, PEAKHRMS-244; the client_id columns elsewhere keep their name)."""
+    __tablename__ = "tenants"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     code: Mapped[str] = mapped_column(String(20), unique=True)
     name: Mapped[str] = mapped_column(String(200))

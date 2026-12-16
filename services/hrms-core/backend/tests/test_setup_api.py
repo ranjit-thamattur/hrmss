@@ -25,9 +25,9 @@ def base(app_client, admin):
 
 
 def test_health_and_sign_in(app_client, admin):
-    assert app_client.get("/api/health").json()["client"] == "TA"
+    assert app_client.get("/api/health").json()["tenant"] == "TA"
     me = app_client.get("/api/auth/me", headers=admin).json()
-    assert me["client"]["code"] == "TA" and "master_admin" in me["roles"]
+    assert me["tenant"]["code"] == "TA" and "master_admin" in me["roles"]
     assert app_client.get("/api/setup/locations").status_code == 401
 
 
@@ -39,7 +39,7 @@ def test_rule1_client_comes_from_the_login(app_client, admin, base):
 
     with SessionLocal() as db:
         row = db.get(m.Designation, r.json()["version_id"])
-        assert db.get(m.Client, row.client_id).code == "TA"
+        assert db.get(m.Tenant, row.client_id).code == "TA"
 
 
 def test_rule2_effective_dating_keeps_history(app_client, admin, base):
@@ -173,7 +173,7 @@ def test_special_reads(app_client, admin, base):
                                                                             "file_name": "pan.txt", "content_type": "text/plain", "content_base64": "aGVsbG8="})
     assert doc.status_code == 201, doc.text
     assert c.get(f"/api/setup/documents/{doc.json()['rid']}/file", headers=admin).content == b"hello"
-    assert c.get("/api/setup/client", headers=admin).json()["code"] == "TA"
+    assert c.get("/api/setup/tenant", headers=admin).json()["code"] == "TA"
 
 
 def test_users_one_login_per_person(app_client, admin, base):
@@ -185,3 +185,20 @@ def test_users_one_login_per_person(app_client, admin, base):
     assert again.status_code == 409
     assert c.post(f"/api/users/{u.json()['id']}/deactivate", headers=admin).json()["is_active"] is False
     assert c.delete(f"/api/users/{u.json()['id']}", headers=admin).status_code == 405
+
+
+def test_peakhrms_244_tenant_table_and_wording(app_client, admin):
+    """The client table is now "tenants" (no "clients" table); the API says "tenant", and the old names still answer
+    for one release so screens not yet updated keep working. The client_id columns keep their name."""
+    from sqlalchemy import inspect
+
+    from app.db import engine
+
+    tables = set(inspect(engine).get_table_names())
+    assert "tenants" in tables and "clients" not in tables
+    assert "client_id" in {col["name"] for col in inspect(engine).get_columns("legal_entities")}
+    health = app_client.get("/api/health").json()
+    assert health["tenant"] == health["client"] == "TA"
+    me = app_client.get("/api/auth/me", headers=admin).json()
+    assert me["tenant"] == me["client"] and me["tenant"]["code"] == "TA"
+    assert app_client.get("/api/setup/tenant", headers=admin).json() == app_client.get("/api/setup/client", headers=admin).json()

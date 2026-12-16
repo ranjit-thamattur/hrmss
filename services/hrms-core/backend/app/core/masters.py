@@ -55,7 +55,7 @@ def _current_item(ctx: Ctx, master_type: str, code: str) -> m.MasterItem | None:
                                           current(mi, ctx.today)).limit(1))
 
 
-def sync(db: Session, client: m.Client) -> dict[str, Any]:
+def sync(db: Session, client: m.Tenant) -> dict[str, Any]:
     """Create/update platform rows from the pack. Returns counts; records the pack version in app_settings."""
     pack = load_pack(client.country or "IN")
     out = {"version": None, "created": 0, "updated": 0, "kept_client_rows": 0}
@@ -105,7 +105,7 @@ def pack_info(db: Session) -> dict[str, Any]:
     return json.loads(setting.value) if setting else {"version": None, "loaded_at": None}
 
 
-def top_up_permissions(db: Session, client: m.Client) -> int:
+def top_up_permissions(db: Session, client: m.Tenant) -> int:
     """Default permissions for (role, resource) pairs the client has never had - i.e. resources added by a newer release.
     Any row the client has (active, changed or deactivated) is left alone."""
     ctx = system_ctx(db, client.id, "release-defaults")
@@ -157,7 +157,7 @@ def reset(ctx: Ctx, rid: int) -> Any:
         raise HTTPException(404, f"Master item {rid} has no version in force today.")
     if row.source != "platform" or not row.is_customised:
         raise HTTPException(409, "Only customised platform rows can be reset.")
-    client = ctx.db.get(m.Client, ctx.client_id)
+    client = ctx.db.get(m.Tenant, ctx.client_id)
     pack = load_pack(client.country or "IN") or {}
     items = (pack.get("items") or {}).get(row.master_type) or []
     item = next((i for i in items if str(i["code"]).upper() == row.code), None)

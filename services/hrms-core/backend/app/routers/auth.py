@@ -32,7 +32,9 @@ class NewPasswordIn(BaseModel):
 def health(db: DB) -> dict[str, Any]:
     db.execute(text("SELECT 1"))
     conf = settings.client.get("client") or {}
-    return {"status": "ok", "app": settings.app_name, "version": settings.version, "client": conf.get("code"), "environment": settings.environment}
+    # "tenant" is the name since PEAKHRMS-244; "client" stays one release for screens not yet updated (deprecated)
+    return {"status": "ok", "app": settings.app_name, "version": settings.version, "tenant": conf.get("code"),
+            "client": conf.get("code"), "environment": settings.environment}
 
 
 @router.post("/api/auth/login")
@@ -53,11 +55,12 @@ def new_password(body: NewPasswordIn, db: DB) -> dict[str, Any]:
 @router.get("/api/auth/me")
 def me(ctx: C) -> dict[str, Any]:
     u = ctx.user
-    client = ctx.db.get(m.Client, ctx.client_id)
-    if client is None:
-        raise HTTPException(500, "The user's client is missing.")
+    tenant = ctx.db.get(m.Tenant, ctx.client_id)
+    if tenant is None:
+        raise HTTPException(500, "The user's tenant is missing.")
+    t = {"code": tenant.code, "name": tenant.name, "country": tenant.country, "currency": tenant.default_currency}
     return {"id": u.id, "email": u.email, "display_name": u.display_name, "person_rid": u.person_rid, "roles": u.roles or [],
             "scope": {"legal_entity_rids": u.scope_entity_rids or [], "location_rids": u.scope_location_rids or [],
                       "department_rids": u.scope_department_rids or []},
-            "client": {"code": client.code, "name": client.name, "country": client.country, "currency": client.default_currency},
+            "tenant": t, "client": t,  # "client": deprecated alias of "tenant" (PEAKHRMS-244)
             "permissions": access.permissions_summary(ctx)}

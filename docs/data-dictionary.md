@@ -6,7 +6,7 @@ Every entity is versioned: `rid` (stable id), `valid_from` / `valid_to`, `is_act
 
 | # | Entity | API | Stage | Code field | Jira |
 |---|---|---|---|---|---|
-| 1 | Client | `GET /api/setup/client` (created and updated from `client.yaml`, not by API) | 1 | code | PEAKHRMS-136 |
+| 1 | Tenant (table `tenants`, was `clients`) | `GET /api/setup/tenant` (created and updated from `client.yaml`, not by API; old path `/api/setup/client` kept one release) | 1 | code | PEAKHRMS-136, PEAKHRMS-244 |
 | 32 | Master item | `/api/setup/master-items` | 1 | - | wizard phase 1 |
 | 5 | State / region | `/api/setup/states` | 1 | code | PEAKHRMS-138 |
 | 2 | Legal entity | `/api/setup/legal-entities` | 1 | code | PEAKHRMS-137 |
@@ -185,6 +185,7 @@ API: `/api/setup/departments`
 | `name` | text | yes |  |
 | `parent_rid` | link to department |  |  |
 | `head_person_rid` | link to person |  |  |
+| `default_cost_centre` | text |  |  |
 
 ## 9. Department in entity
 
@@ -210,6 +211,7 @@ API: `/api/setup/designations`
 | `code` | text | yes | format: code; unique per client, not case-sensitive |
 | `title` | text | yes |  |
 | `job_family` | text |  |  |
+| `grade_rid` | link to grade / band |  |  |
 
 ## 11. Cost centre
 

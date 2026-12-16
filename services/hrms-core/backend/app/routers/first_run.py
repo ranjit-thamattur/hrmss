@@ -45,15 +45,15 @@ class AdminIn(TokenIn):
     mobile: str = Field(..., pattern=r"^\+?[0-9][0-9 ]{6,19}$")
 
 
-def _client(db: Session) -> m.Client:
+def _client(db: Session) -> m.Tenant:
     code = str((get_settings().client.get("client") or {}).get("code", "")).upper()
-    c = db.scalar(select(m.Client).where(m.Client.code == code))
+    c = db.scalar(select(m.Tenant).where(m.Tenant.code == code))
     if c is None:
         raise HTTPException(503, "The client is not set up in this database yet; the API is still starting.")
     return c
 
 
-def _needed(db: Session, client: m.Client) -> bool:
+def _needed(db: Session, client: m.Tenant) -> bool:
     for u in db.scalars(select(m.AppUser).where(m.AppUser.client_id == client.id, m.AppUser.is_active.is_(True))):
         if "master_admin" in (u.roles or []):
             return False
@@ -74,7 +74,7 @@ def _check_token(token: str) -> None:
         raise HTTPException(403, "That setup token is not correct.")
 
 
-def _details(db: Session, client: m.Client) -> dict[str, Any]:
+def _details(db: Session, client: m.Tenant) -> dict[str, Any]:
     s = get_settings()
     conf = s.client
     pack = pack_info(db)

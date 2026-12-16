@@ -14,7 +14,7 @@ Every entity in the catalogue gets the same endpoints (`{path}` = `/api/setup/<e
 | `DELETE {path}/{rid}` | always 405 |
 | `GET {path}/template.xlsx`, `POST {path}/import` | Excel (see 04) |
 
-Extra reads: `GET /api/setup/client` (from client.yaml), `GET /api/setup/locations/{rid}/holidays?year=`,
+Extra reads: `GET /api/setup/tenant` (from client.yaml; old path `/api/setup/client` kept one release, PEAKHRMS-244), `GET /api/setup/locations/{rid}/holidays?year=`,
 `GET /api/setup/number-series/{rid}/preview`, `GET /api/setup/policies/resolve?legal_entity_rid=&location_rid=&department_rid=&grade_rid=`,
 `POST /api/setup/documents/upload` (multipart) or `/upload-base64`, `GET /api/setup/documents/{rid}/file`.
 

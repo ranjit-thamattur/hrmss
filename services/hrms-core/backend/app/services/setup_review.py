@@ -29,7 +29,7 @@ def _rows(ctx: Ctx, model: Any, on: date, *conds: Any) -> list[Any]:
 
 def structure(ctx: Ctx, on: date) -> dict[str, Any]:
     """Tenant -> legal entities (any depth) -> outlets (any depth: an outlet can sit inside another); each outlet shows its site."""
-    client = ctx.db.get(m.Client, ctx.client_id)
+    client = ctx.db.get(m.Tenant, ctx.client_id)
     cats = {r.code: r.label for r in _rows(ctx, m.MasterItem, on, m.MasterItem.master_type == "outlet_category")}
     outlets = _rows(ctx, m.Outlet, on)
     site_code = {r.rid: r.code for r in _rows(ctx, m.Location, on)}

@@ -20,7 +20,7 @@ PERSON = {"first_name": "Test", "last_name": "Joiner", "date_of_birth": "1995-03
 
 def test_demo_data_is_loaded(c):
     h = login(c, "admin")
-    assert c.get("/api/health").json()["client"] == "HV"
+    assert c.get("/api/health").json()["tenant"] == "HV"
     assert c.get("/api/employee", headers=h).json()["total"] == 27
     assert c.get("/api/setup/legal-entities", headers=h).json()["total"] == 4  # 3 companies + the grouping level
 

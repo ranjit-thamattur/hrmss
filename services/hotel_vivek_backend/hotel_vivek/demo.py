@@ -29,7 +29,7 @@ def _mk(ctx, key: str, data: dict, start: date = D0) -> int:  # noqa: ANN001
     return engine.create(ctx, SPECS[key], vals, start, None, "Demo data").rid
 
 
-def load(db, client: m.Client) -> None:  # noqa: ANN001
+def load(db, client: m.Tenant) -> None:  # noqa: ANN001
     if db.scalar(select(m.LegalEntity.rid).where(m.LegalEntity.client_id == client.id).limit(1)):
         top_up(db, client)  # already loaded: only add what newer releases need
         return
@@ -203,7 +203,7 @@ OUTLETS = [  # code, name, entity, site (location), category, inside
 CONSTITUTION = {"HVH": "PVT_LTD", "HVR": "LLP", "HVF": "PVT_LTD"}
 
 
-def top_up(db, client: m.Client) -> None:  # noqa: ANN001
+def top_up(db, client: m.Tenant) -> None:  # noqa: ANN001
     """Synthetic data for features added after a laptop was first seeded (outlets, signatories, constitution). Idempotent."""
     ctx = system_ctx(db, client.id, "demo-data")
     ents = {e.code: e for e in db.scalars(select(m.LegalEntity).where(m.LegalEntity.client_id == client.id, m.LegalEntity.valid_to.is_(None)))}

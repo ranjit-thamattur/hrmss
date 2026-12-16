@@ -43,7 +43,7 @@ def make_user(email: str, roles: list[str], client_code: str = "TA", person_rid:
     from app.db import SessionLocal
 
     with SessionLocal() as db:
-        client = db.scalar(select(m.Client).where(m.Client.code == client_code))
+        client = db.scalar(select(m.Tenant).where(m.Tenant.code == client_code))
         u = db.scalar(select(m.AppUser).where(m.AppUser.email == email))
         if u is None:
             u = m.AppUser(client_id=client.id, email=email, display_name=email.split("@")[0], roles=roles, person_rid=person_rid, created_by="test",
