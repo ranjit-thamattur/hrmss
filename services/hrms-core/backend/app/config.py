@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     db_name: str = ""
     db_username: str | None = None
     db_password: str | None = None
+    # QA / production (PEAKHRMS-244): the AWS Postgres (RDS) from PEAKHRMS-240, given only through DB_HOST, DB_PORT,
+    # DB_NAME, DB_USERNAME, DB_PASSWORD (and DB_SSLMODE, e.g. "require"). Never an address or password in the repo.
+    db_sslmode: str = ""
 
     auth_mode: str = "cognito"  # cognito | local (local = app-held passwords, for native runs and tests)
     jwt_secret: str = "change-me-local-only"
@@ -78,8 +81,13 @@ class Settings(BaseSettings):
         if self.db_host and self.db_username and self.db_password:
             self.database_url = (f"postgresql+psycopg://{quote_plus(self.db_username)}:{quote_plus(self.db_password)}"
                                  f"@{self.db_host}:{self.db_port}/{self.db_name}")
+            if self.db_sslmode:
+                self.database_url += f"?sslmode={quote_plus(self.db_sslmode)}"
         elif not self.database_url:
             self.database_url = f"sqlite:///./{self.db_name}.db"
+        if self.environment in ("qa", "prod") and not self.database_url.startswith("postgresql"):
+            raise RuntimeError("QA and production need the AWS Postgres: set DB_HOST, DB_NAME, DB_USERNAME and DB_PASSWORD "
+                               "(and DB_SSLMODE=require for RDS). No SQLite and no database container there.")
         return self
 
     @property

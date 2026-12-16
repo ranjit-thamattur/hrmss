@@ -164,3 +164,32 @@ Still stuck: send the output of `docker compose ps` and `docker compose logs --t
 | `postman/` | Postman collection, environment and sample Excel files |
 | `scripts/smoke-test.sh` | signs in as every role and checks what each sees |
 | `docs/` | features, architecture, data dictionary, handover |
+
+## 10. QA and production: the AWS Postgres, not Docker (PEAKHRMS-244)
+
+The `db` container in `docker-compose.yml` is for laptops only. On QA the API connects to the AWS Postgres that
+Renjith creates (PEAKHRMS-240). No Postgres container runs there, and no database address or password is ever written
+in the code or this repo: they are given to the API as settings by the deployment (from AWS Secrets Manager).
+
+| Setting | What it holds |
+|---|---|
+| `ENVIRONMENT` | `qa` (production: `prod`) |
+| `DB_HOST` | the AWS Postgres endpoint |
+| `DB_PORT` | its port (usually 5432) |
+| `DB_NAME` | the client's database (`hrms_hv` for Hotel Vivek, from `client.yaml`) |
+| `DB_USERNAME` | the app's database user |
+| `DB_PASSWORD` | its password |
+| `DB_SSLMODE` | `require` (RDS asks for TLS) |
+| `CLIENT_CONFIG`, `JWT_SECRET`, `FIELD_ENCRYPTION_KEY` | as on every deployment |
+
+With `ENVIRONMENT=qa` or `prod` the API refuses to start unless `DB_HOST`, `DB_NAME`, `DB_USERNAME` and `DB_PASSWORD` are
+set, so it can never fall back to SQLite or a container by mistake.
+
+Migrations run on every start (`python -m app.startup`). To run or check them by hand against the AWS Postgres,
+from a machine that can reach it, with the settings above exported:
+
+```bash
+cd services/hrms-core/backend
+alembic upgrade head
+alembic current          # expect: 0005_tenant_table (head)
+```
