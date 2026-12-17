@@ -6,6 +6,24 @@ From the repository root, run `npm ci --prefix services/hrms-core/frontend`, the
 
 For leave, HR drafts the policy, the master admin approves it, and an eligible employee can apply against their available balance. The approval route follows the policy. Attendance and leave use tenant-specific browser storage. Device sync, backend persistence and interpretation of ambiguous biometric punches remain pending. The tenant suite passed 121 tests and the production build succeeded. Earlier dated sections record previous delivery stages.
 
+### Labels and fixes to check in the demo
+
+| Screen or label | What HR or the employee sees |
+| --- | --- |
+| **Import attendance → Single day / Date range** | HR chooses the period and uploads one workbook. The preview shows each employee and date. A date mismatch lists the workbook dates. An unreadable workbook has its own error. |
+| **Use new values for …** | When saved punches differ, HR chooses which employee/date corrections to accept. An identical repeat upload skips the existing records. |
+| **View exceptions** | Opens the list of saved attendance records needing review, such as attendance during approved leave. Errors in the uploaded file appear in the import preview. |
+| **Sync today’s attendance** | Displays a message that device integration is pending. HR can use Excel import today. |
+| **Apply for my leave / Apply on behalf of an employee** | The first action uses the HR manager’s linked employee record and balance. The second lets HR select an employee in scope. Employee self-service uses the assigned policy in the background. HR resolves overlapping policies. |
+| **Leave type** | The available choices follow the employee and applicable policy, including when HR applies for themself or for someone else. |
+| **sub-entity / sub-outlet** | Nested entries show their parent’s name so users can identify the correct company or outlet. |
+
+### Pending with Gerald via Priyanka — Hotel Vivek biometric export
+
+- **Letter marks.** Priyanka will check with Gerald what each mark in the IN/OUT cells means (for example, `X` or `L`) and how HR wants each recorded.
+- **Overnight punches.** Priyanka explained that an evening IN can have an OUT the following morning. Gerald’s confirmation is pending on how the export represents the OUT date and which attendance date HR uses. For example, does `23:20 / 08:02` under 4 November mean IN on 4 November and OUT on 5 November?
+- **Current handling.** The preview flags these rows for HR review. HR can explicitly skip flagged rows and import the valid ones. Automatic status mapping and overnight duration calculation for these ambiguous biometric rows are pending confirmation.
+
 ## Current combined working copy — 2026-12-14
 
 Branch: **codex/attendance-leave-frontend**. Existing commits were fast-forwarded from **1982bf4** to Aryu's **44cdd0ef14225ee412f36447251fa42767a18e13**, from `origin/feature/PEAKHRMS-230-setup-load-and-save-again` (seven commits, including base `504e500`). The local Attendance & Leave drafts were backed up, stashed and restored without conflicts. No new project commit, push, QA/main change or deployment was made in this integration task. The 11-Dec delivery sections below describe the earlier published setup-only snapshot, not the current combined working tree.
