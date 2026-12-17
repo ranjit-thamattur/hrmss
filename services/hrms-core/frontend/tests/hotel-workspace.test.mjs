@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blankHotelWorkspace, HOTEL_BACKUP_KEY, HOTEL_RESET_KEYS, HOTEL_WORKSPACE_KEY, loadHotelWorkspace, resetHotelWorkspace, restoreHotelWorkspace, saveHotelWorkspace } from '../src/hotelWorkspaceStorage.js';
 import { createTenantSetup } from '../src/tenantSetupDefaults.js';
-import { tenantEmployees, emptyWorkspace } from '../src/tenantWorkspaceModel.js';
+import { hotelPeople } from '../src/features/attendance-leave/adapters.js';
 
 function memory() {
   const values = new Map();
@@ -17,7 +17,7 @@ test('Hotel Vivek keeps its identity but has no seeded setup, people or workflow
   assert.equal(client.setupData.live, false); assert.equal(client.setupData.employeeImport.imported, 0);
   assert.deepEqual(client.setupData.numbering.series, []);
   for (const rows of Object.values(client.workspaceData)) assert.deepEqual(rows, []);
-  assert.deepEqual(tenantEmployees(client, client.setupData, emptyWorkspace()), []);
+  assert.deepEqual(hotelPeople(client.setupData), []);
 });
 
 test('first blank load archives only Hotel Vivek keys and does not repeat the reset after saving', () => {

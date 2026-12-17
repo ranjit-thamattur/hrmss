@@ -5,6 +5,7 @@ export function emptyWorkspace() {
 export function tenantEmployees(client, setup, workspace) {
   const imported = (setup.employeeImport?.importedRecords || []).map((record, index) => ({
     id: `import-${record.employee_number || index}`,
+    hasStableId: Boolean(record.employee_number),
     code: record.employee_number || `${client.code}-${String(index + 1).padStart(5, '0')}`,
     name: `${record.first_name} ${record.last_name || ''}`.trim(),
     entity: setup.entities.find(item => item.code === record.legal_entity_code)?.id || '',
@@ -17,6 +18,16 @@ export function tenantEmployees(client, setup, workspace) {
     salary: Number(record.monthly_gross || 0), status: 'Active',
   }));
   return [...imported, ...workspace.people].map(person => ({ ...person, status: workspace.exits.some(exit => exit.employee === person.id && exit.status === 'Settled') ? 'Exited' : person.status }));
+}
+
+export function canLinkHrEmployee(person) {
+  return !!person.id && person.hasStableId !== false && !['Exited', 'Inactive', 'Deactivated'].includes(person.status);
+}
+
+export function linkedHrEmployee(workspace, people) {
+  const id = workspace?.hrManagerEmployeeId;
+  if (!id) return undefined;
+  return people.find(person => String(person.id) === id && canLinkHrEmployee(person));
 }
 
 export function payrollRows(people, inputs, month) {

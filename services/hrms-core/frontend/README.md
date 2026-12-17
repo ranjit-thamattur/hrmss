@@ -1,5 +1,104 @@
 # Peak HRMS tenant frontend
 
+## Attendance and leave checkpoint — 2026-12-17
+
+From the repository root, run `npm ci --prefix services/hrms-core/frontend`, then `npm --prefix services/hrms-core/frontend run dev`. Open the tenant frontend on port 5173 and select **HR Manager → Attendance → Import attendance**. Use **Single day** for the register date or **Date range** to review several days from one workbook. **Download JSON** saves the reviewed batch in this browser and exports its results.
+
+For leave, HR drafts the policy, the master admin approves it, and an eligible employee can apply against their available balance. The approval route follows the policy. Attendance and leave use tenant-specific browser storage. Device sync, backend persistence and interpretation of ambiguous biometric punches remain pending. The tenant suite passed 121 tests and the production build succeeded. Earlier dated sections record previous delivery stages.
+
+## Current combined working copy — 2026-12-14
+
+Branch: **codex/attendance-leave-frontend**. Existing commits were fast-forwarded from **1982bf4** to Aryu's **44cdd0ef14225ee412f36447251fa42767a18e13**, from `origin/feature/PEAKHRMS-230-setup-load-and-save-again` (seven commits, including base `504e500`). The local Attendance & Leave drafts were backed up, stashed and restored without conflicts. No new project commit, push, QA/main change or deployment was made in this integration task. The 11-Dec delivery sections below describe the earlier published setup-only snapshot, not the current combined working tree.
+
+### What is now together
+
+- Aryu's company-setup API implementation: load saved setup, versioned save-again, server saved/live/blocker state, encrypted server bank storage and the updated Postman/backend tests. His backend, database migration 0004, Compose and scripts are imported unchanged; no backend edits were authored here.
+- Our ten-step setup, blank Hotel Vivek, employee DOB/gender, department availability, renewals and frontend PEAKHRMS-224/232 fixes remain present.
+- Our still-uncommitted W10 Attendance, W11 Leave and W26 Approvals are reconnected through `GroupWorkspace.jsx`, with the ExcelJS dependency, local model, hooks, role picker directory fallback and tests preserved. Invitation/metrics copy drafts in the admin frontend are also preserved. The module remains **in progress / frontend only**, not a newly completed attendance/leave backend.
+
+### Real local stack started later on 2026-12-14
+
+After the initial integration checks below, Docker Desktop was installed and started with WSL 2. A dedicated **`peak-hrms-niraj-integration-20261214`** Compose project now runs the branch's image **`peak-hrms-api:niraj-integration-20261214`**, with `SEED_DEMO=false`, its own database/Cognito/files volumes and loopback-only published ports:
+
+| Service | Local address |
+| --- | --- |
+| Tenant frontend | `http://127.0.0.1:5173/` |
+| Real HRMS API | `http://127.0.0.1:8014/` (Swagger at `/docs`) |
+| PostgreSQL | `127.0.0.1:5446` |
+| Cognito local | `http://127.0.0.1:9244/` |
+| Adminer | `http://127.0.0.1:8094/` |
+
+The frontend dev process was launched with `VITE_HRMS_API=on` and `VITE_API_PROXY_TARGET=http://127.0.0.1:8014`; these are process-only settings. No existing `.env.local` or hosted runtime config was changed. To restart that frontend in a new PowerShell terminal:
+
+```powershell
+cd D:\Apps\HRMS\services\hrms-core\frontend
+$env:VITE_HRMS_API = 'on'
+$env:VITE_API_PROXY_TARGET = 'http://127.0.0.1:8014'
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+The dedicated Compose environment file is `%TEMP%\peak-hrms-niraj-integration-20261214\integration.env`. Docker's per-user install is `%LOCALAPPDATA%\Programs\DockerDesktop`; an already-open terminal may need restarting so `docker-credential-desktop` is on PATH. For explicit control of **this project only**:
+
+```powershell
+cd D:\Apps\HRMS
+$testDockerBin = Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\resources\bin'
+$env:PATH = $testDockerBin + ';' + $env:PATH
+$testComposeArgs = @('compose', '--env-file', (Join-Path $env:TEMP 'peak-hrms-niraj-integration-20261214\integration.env'), '-f', 'D:\Apps\HRMS\docker-compose.yml', '-p', 'peak-hrms-niraj-integration-20261214', '--profile', 'tools')
+& (Join-Path $testDockerBin 'docker.exe') @testComposeArgs ps
+# Start again with the existing data; no reset:
+& (Join-Path $testDockerBin 'docker.exe') @testComposeArgs up -d --no-build
+# Stop only this project, keeping its volumes:
+& (Join-Path $testDockerBin 'docker.exe') @testComposeArgs stop
+```
+
+The laptop-only backend admin is `setup.admin@example.com` / `Peak@12345`, created using Aryu's `app.admin local-admin` command in this isolated stack. This is separate from the frontend role picker and frontend Step 8 users. It is not a production credential or an invitation flow; first-run admin bootstrap is already completed for this stack.
+
+**Additional real checks:** Docker build/start succeeded; backend and PostgreSQL are healthy; health through both API 8014 and the frontend `/api` proxy reports Peak HRMS 2.1.0, client HV, local. Actual API sign-in through port 5173 succeeded, and authenticated GET `/api/setup/wizard` returned `saved: false`, zero companies and zero outlets. Browser Step 10 displayed the real **Connected to the HRMS server** status. **All 82 backend tests passed** inside the API container using their separate temporary SQLite database. The image intentionally excludes tests via `services/.dockerignore`, so the unchanged repository `tests` directory was copied into the running test container at `/app/tests`; pytest 8.3.4 was installed only in that container. Earlier temporary-directory test attempts failed because the suite expects its normal package/script layout; the final run used `/app/tests` and passed. No repository backend or image definition was changed.
+
+**Still to test manually:** the full company setup -> real PostgreSQL Check/Save -> edit/save-again -> refresh/Load -> go-live sequence. Postman has not been run against this stack, to leave its setup empty for the user's guided walkthrough. Backend unit tests do not substitute for that PostgreSQL/browser acceptance. Existing frontend browser data was not reset; old local drafts may still appear in the user's browser. Attendance/leave remains local JSON/storage. No commit, push, QA/main change or older-stack reset.
+
+### Resume and identity mapping
+
+`src/serverSetup.js` uses the server's saved values while keeping matching local company and outlet IDs. Companies match by code; outlets match by owning company and outlet code. Parent company/outlet references, bank/registration company links and employee numbering references are translated back to those local IDs. A new browser with no matching local setup uses the server's code-based identities.
+
+This matters because local leave-policy coverage, existing policy/application snapshots, user scopes and operational records reference frontend IDs. Replacing those IDs during **Load saved setup into the screens** would hide applicable leave policies even though the employee still existed. The mapping now preserves those links without rewriting saved attendance/leave histories, approval decisions or policy versions. Company and outlet names, department cost centre/active status, holidays and other server-supported values still come from the server. Inactive departments remain unavailable for new assignments, without changing existing employee records.
+
+The load button in `BackendSetupPanel.jsx` leaves the current draft intact when the API reports `saved: false`. A successful load clears the previous dry-run result, so **Check with server** must be run again before saving the newly loaded data. Loading is an explicit action; opening Step 10 reads server status but does not silently replace the forms.
+
+### Data boundaries and remaining dependencies
+
+| Data / action | Source and behavior |
+| --- | --- |
+| Company setup steps 1–9 | Browser draft until the explicit Step 10 check/save. The API remains opt-in. |
+| Saved setup/status/blockers | Aryu's GET `/api/setup/wizard` and `/api/setup/review`; Check/Save use `/api/setup/wizard/submit?dry_run=true|false`. |
+| Save again | Aryu's backend handles current values, effective-dated versions and audit. This integration does not change that contract. |
+| Bank account number | Aryu's tab-only cache adds the number to the server submission; local setup/downloads keep only the last four digits. After a refresh, unsent accounts need **Enter account number**; loaded accounts use `accountOnFile`. No full number is put into attendance/leave state. |
+| Employee rows / setup users | Existing browser records are retained on Load. Aryu's branch does **not** reload them from the API; PEAKHRMS-231/Cognito integration remains pending. A clean second browser cannot recover these records through Load saved setup alone. |
+| Attendance, leave policies, applications, decisions | Tenant-scoped browser storage at `peak-attendance-leave-v1:<tenantId>`, final action JSON downloads, local history and revision checks. No API/database/device connection is added. |
+| Biometric sync | Button/toast only; HR imports a biometric workbook for one day or a date range. |
+| Registration expiry/renewal owners | Our local renewal logic remains. The current server loader returns registrations with no expiry value (`expires: '—'`); saved expiry/owner round-trip and outlet-level FSSAI are not completed by this integration. |
+| S3 | Separate admin-portal configuration upload, unchanged. It does not store attendance/leave records or automatically provision a tenant. |
+
+Keep the same tenant ID, browser profile and origin when resuming local attendance/leave. Moving between localhost and CloudFront, changing ports or using a new browser does not transfer localStorage. No user data was reset during this task.
+
+### How to recheck
+
+1. Install dependencies in `services/hrms-core/frontend` with `npm install` if needed, then `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort`. The tenant app's default preview works without an API. Admin frontend remains separate on 5174.
+2. To exercise real setup persistence, follow [Aryu's integration runbook](../../../docs/integration/RUN-FRONTEND-WITH-BACKEND.md) using a dedicated Docker project, image and unused ports. Do not reset Hotel Vivek/Meridian or use another developer's `down -v` commands. In the tenant's ignored `.env.local`, use `VITE_HRMS_API=on` and `VITE_API_PROXY_TARGET=http://127.0.0.1:<your-api-port>`, then restart Vite. No `.env.local` was created/overwritten for this integration.
+3. Master admin -> Company setup -> Step 10 -> sign in to your own API -> Check -> Save -> edit a supported field -> Check -> Save again -> refresh -> Load saved setup into the screens. Check company hierarchy, department cost centre/status and masked banks. Users/employees must already exist locally or be entered/imported separately.
+4. HR/Master → Attendance → select report date → Import attendance → Download JSON. For leave, HR creates a policy draft. Master admin opens Leave → Leave policies → Review & history → Approve policy & download JSON. An eligible employee can then apply. The configured request approver opens Approvals → View to record the decision.
+5. Refresh, return as Master, load server setup, then revisit attendance and leave with the same company selected. Existing local records and policy coverage must remain. Employee/head/HR/GM retain their restricted menus; Company setup belongs only to Master admin.
+
+### Validation performed on 2026-12-14
+
+- Tenant: **107/107 tests passed**, including three new `tests/setup-attendance-resume.test.mjs` integration cases for company-scoped ID mapping, persisted attendance/leave -> server load -> approval, inactive department behavior and tenant separation. Actual XLSX parsing/template tests also pass.
+- Tenant production build passed. The existing lazy ExcelJS chunk is about 927 KB before gzip and still produces Vite's large-chunk notice.
+- Admin: **26/26 tests passed** for the preserved admin frontend drafts; no new admin implementation was added in this integration.
+- Isolated browser on 5177 with a temporary **simulated API**, outside the product source: Step 10 saved status/blocker, explicit load, invalidation of a pre-load check, empty-server draft preservation, company-scoped attendance, leave coverage, new employee application, HR approval and refresh persistence passed. HR had no Company setup menu; sync produced the expected unavailable-integration toast. No browser console errors were observed. Test records did not touch the user's 5173 browser storage.
+- **Real Docker/backend/database/Postman checks were not run here:** Docker CLI is unavailable in this execution environment. Aryu's forwarded 82 backend / 25 Postman results are his reported results, not newly reproduced checks. A real-stack recheck remains before backend acceptance or claiming a complete cross-browser resume flow.
+
+Recovery: the pre-integration copy of all 21 draft files is in `%TEMP%/peak-before-aryu-230-20261214-103328` with a hash manifest. Safety stash `7bfeca22dc82ff906103494fafd7ac2f72886755` remains retained; it was applied, not dropped. Do not apply it again over this working tree.
+
 ## Ten-step company setup delivery — 2026-12-11
 
 **Branch: codex/attendance-leave-frontend. This commit delivers the ten-step tenant frontend and the implemented frontend fixes for PEAKHRMS-224 and PEAKHRMS-232. Attendance & Leave is IN PROGRESS, excluded from this commit, and preserved locally for the next commit.** The branch name does not mean the time/leave module is released. The published Attendance, Leave and approval routes show an In progress state without importing the unfinished feature directory.
@@ -336,7 +435,7 @@ This small frontend fix is separate from the uncommitted Attendance & Leave work
 
 Current branch: **codex/attendance-leave-frontend**, created from QA a91136e and now including Aryu's integration commit 63db025. The shared module replaces the static Hotel Vivek attendance/leave paths and new-group inline forms. Entry points are Attendance (W10), Leave (W11), Approvals (W26) and employee Apply for leave. Detailed implementation and backend handoff (local uncommitted ATTENDANCE_LEAVE_HANDOFF.md, next commit).
 
-HR has **Download Excel template**, **Import today's attendance**, row validation/preview, skip-or-replace, exceptions and correction history. **Sync today's attendance** shows an integration-pending toast only. The missed-punch concept is removed, not relabelled. Leave includes requests/balances/calendar, detailed versioned policies with five review sections, an employee application form, staged approvals and pending-request withdrawal. Group timezone determines today.
+HR has **Import attendance** for one day or an inclusive date range, row validation/preview, per-record discrepancy confirmation, exceptions and correction history. **Sync today's attendance** shows an integration-pending toast only. The missed-punch concept is removed, not relabelled. Leave includes requests/balances/calendar, detailed versioned policies with five review sections, an employee application form, staged approvals and pending-request withdrawal. Group timezone determines today. HR has separate **Apply for my leave** and **Apply on behalf of an employee** actions. Master admin links the HR Manager preview to an employee in Company setup → Step 8 → HR Manager employee link.
 
 Every completed data-changing form ends in **Download JSON**: validation -> localStorage save -> operation export. Key: **peak-attendance-leave-v1:<tenant ID>**. It stores isolated module records and a minimal directory snapshot, not credentials or employee financial identifiers. Navigation/filter clicks do not create data. Browser/profile/origin storage is separate from S3 and backend databases; actual APIs, attachments and biometric sync are not connected. Storage/validation failure is explicit, and stale-tab writes are refused.
 
@@ -412,6 +511,104 @@ The generator reads backend Git objects at `5b947926723c150c0285fe4d0c61c1dad488
 The separate frontend-alignment companion embeds its data and SVG renderer, so its diagrams and filters do not need a runtime CDN. Google Fonts is optional; system fonts are used when unavailable. The original-format update preserves the source file's Mermaid CDN and font imports instead. Both references separate deployed client configuration, nested legal entities and frontend-only module collections, and mark effective-date/reason forms, history views and consistent sensitive-value masking as pending Jira work.
 
 ## Change log
+
+### 2026-12-17 — Import attendance for a date range
+
+1. Open **HR Manager → Attendance → Import attendance**. **Single day** uses the date selected on the register.
+2. For several days, select **Date range**, enter **From date** and **To date**, and choose the biometric Excel file once. Both dates are included. HR can adjust either date and preview the same file again. The last date can be today in the workspace timezone or earlier.
+3. Review the employee code, date and punches for each row. For example, selecting 15–17 December in a monthly export includes dated punches and marks for those three days across the report sheets. A missing day or empty IN/OUT pair creates no attendance record. Ambiguous marks and duplicate employee/date pairs require review. The limit is 5,000 employee/date records per biometric import and 5 MB per workbook.
+4. Choose any saved values to replace by employee **and date**. Identical rows are skipped. Click **Download JSON** to save one batch in this browser and export its results. A multi-day batch includes `dateFrom`, `dateTo` and `dates` (the distinct dates submitted after validation). Each inserted or replaced record carries its own date. Single-day batches keep `date`.
+
+Verified with the frontend test suite and a browser import. The browser check covered changing dates after choosing the file, rejecting a reversed range, comparing JSON with browser storage, repeating an upload, and approving a correction for just one date.
+
+### 2026-12-17 — Direct import of prefixed Excel exports
+
+In **HR Manager → Attendance → Import attendance**, HR can choose the original biometric workbook even when its exporter uses a namespace prefix such as `x:workbook`. If ExcelJS cannot open the workbook or returns no worksheets, the frontend retries with an in-memory copy whose SpreadsheetML element names ExcelJS recognizes. The original file stays on disk. Employee matching, date selection, discrepancy review and saving use the existing import flow.
+
+The retry is loaded on demand from `src/features/attendance-leave/prefixedWorkbook.js`. JSZip and Saxes are now explicit frontend dependencies at the versions already in the lockfile. This supports the prefixed XML workbook format seen in the Asha sample. Legacy binary XLS is a separate format.
+
+All 119 frontend tests passed and the production build succeeded. A regression test uses the original synthetic workbook from Downloads. In the browser, selecting 14 or 15 December showed the date mismatch and disabled saving. Selecting 17 December displayed one valid record for employee 001, 09:00–18:00, and enabled saving.
+
+### 2026-12-17 — Attendance import date errors
+
+HR’s attendance import now shows the selected date and the dates found above the biometric report’s IN/OUT columns when they differ. An empty date header prompts HR to add the date. If the Excel reader cannot open the workbook, the message explains that date checking could not start and suggests saving a fresh Excel Workbook (.xlsx) copy. These checks run before saving attendance.
+
+Updated the biometric reader in `src/features/attendance-leave/excel.js` and its regression tests. The production build and all 118 frontend tests passed. In the local browser demo, the 17 December Asha workbook showed the mismatch for both 14 and 15 December. Selecting 17 December displayed one valid row for employee 001 with 09:00 IN and 18:00 OUT.
+
+### 2026-12-17 — HR leave type availability and hierarchy labels
+
+In **Leave → Apply for my leave**, the linked HR employee’s designation and the request start date determine which approved policy supplies the leave types. **Apply on behalf of an employee** asks HR to choose the employee first, then updates the choices for that person. A disabled Leave type field now explains the next action, including selecting an employee or policy, resolving an overlap or reviewing coverage. HR can open **Review leave policies** from the application. In the saved demo, the receptionist policy supplies Casual leave and Sick leave for Asha. An HR employee with a different designation needs coverage under an approved policy effective on the application date.
+
+Company setup steps **1, 2 and 10** display the immediate parent after a child’s name. A nested company reads “sub-entity of”, a direct outlet reads “outlet of”, and a nested outlet reads “sub-outlet of”. The labels use the saved parent IDs so renaming a parent updates the display. Company scope, attendance outlet filters and leave-policy coverage choices also use these labels. JSON continues to use the existing IDs and names.
+
+The changes are in `AttendanceLeave.jsx`, `tenantHierarchy.js`, `HierarchyTree.jsx`, `TenantOnboarding.jsx` and `GroupWorkspace.jsx`. All 117 tenant frontend tests passed and the production build succeeded. An isolated browser test reproduced the blank leave type with the saved demo, approved coverage for the linked manager, and verified the employee and leave type in both application JSON downloads. The same test checked all three hierarchy labels in steps 1, 2 and 10.
+
+### 2026-12-17 — HR personal leave and on-behalf applications
+
+In **Company setup → Step 8 → Users & roles → HR Manager employee link**, Master admin selects an existing employee and saves. Each tenant preview has one HR Manager role. Its link lives in `workspaceData.hrManagerEmployeeId` and persists with that workspace. Imported employees need a stable employee number. An empty link, a missing record or an exited employee prevents a personal application. A production deployment with multiple HR logins will need an authenticated account-to-employee mapping.
+
+On the Leave screen, **Apply for my leave** locks the employee, applies their assigned policy for the start date and shows their own balance even when HR is viewing a different company. **Apply on behalf of an employee** starts with an empty employee selector. Selecting an employee loads their coverage and balance. Pending requests reserve leave against the selected employee. New local request records and JSON exports include `applicationMode` and `requesterEmployeeId` alongside the requester role. Existing requests can still be read.
+
+Implementation spans `TenantLogin.jsx`, `TenantOnboarding.jsx`, `GroupWorkspace.jsx`, `tenantWorkspaceModel.js` and `features/attendance-leave/`. All 116 frontend tests passed and the production build succeeded. In an isolated browser session we checked the unlinked message, saved the link in Step 8, signed in again, submitted one personal request and one for a different employee, and verified the separate balances.
+
+### 2026-12-17 — Employee leave application summary
+
+In **Employee → Apply for leave**, the summary shows the requested duration, available balance and approval role. HR’s assigned policy determines those values in the background. The application form in `src/features/attendance-leave/AttendanceLeave.jsx` omits the internal policy name and version. The duration reads “1 day” for a single day.
+
+Validation: all 115 tenant frontend tests passed and the production build succeeded. A browser check verified that Asha’s application displayed her balance and approver without the policy label or name, including after HR resolved an overlap.
+
+### 2026-12-16 — Employee leave policy assignment (PEAKHRMS-237)
+
+In **Employee → Apply for leave**, the employee chooses a leave type. Changing the start date recalculates which approved, active policy version covers the employee on that date. Coverage includes company, outlet, department, designation, employment category, probation and minimum service.
+
+With one match, assignment is automatic. With zero matches, the form asks the employee to contact HR about coverage. With multiple matches and no valid HR assignment, the form blocks submission. To resolve this, open **HR Manager or Master admin → Leave → Leave policies → Overlapping policy assignments**, select the leave start date, find the employee, choose the policy and click **Assign & download JSON**. The employee can then reopen the form in the same browser. HR can use the same panel to change the assignment. Selecting a policy when applying on behalf of an employee applies to that request only.
+
+The assignment is a tenant-local preference for that employee and policy ID. It follows approved versions only while the chosen policy is eligible. A single eligible policy always applies automatically. Existing requests retain their saved version and balances. Older browser records load with no explicit assignments. The model and employee/HR screens are in `src/features/attendance-leave/model.js` and `AttendanceLeave.jsx`. The JSON operation is `employee-leave-policy-assigned`. Cross-device assignments and server enforcement depend on the leave API.
+
+Validation: all 115 tenant tests passed and the production build succeeded. An isolated Hotel Vivek browser test covered zero and one matching policy, an overlap that blocked submission, HR resolution, and Asha reopening the form with her read-only policy and 11 days available.
+
+### 2026-12-16 — PEAKHRMS-237 leave policy setup and approval
+
+The tenant Leave screen lists policy versions in a payroll-style review table with designation coverage, leave types, effective date, status and actions. HR can save and reopen a draft. Approval activates its configured status on the effective date. Draft revisions leave the previous approved version available to employees. Previously saved policies without approval metadata retain their existing availability. Each application keeps its original policy snapshot.
+
+**Local walkthrough**
+
+1. As **HR Manager**, open **Leave → Create leave policy**. Under **Coverage & eligibility**, select a designation configured in Company setup. Empty selection covers all designations. Coverage also respects the selected companies, outlets, departments and employment categories.
+2. Under **Leave types**, give Casual leave (CL) an annual quota of 12 days. Add Sick leave (SL), choose **Share with Casual leave**, and set **Reason required above (days)** to 1 for SL. Both types draw from the same entitlement, negative allowance and opening carry. Each keeps its own application limits, notice and reason rule.
+3. Set the employee request approver, review the rules, then choose **Save draft & download JSON**. Refresh and open **Leave policies → Edit draft** to continue editing the same version.
+4. Switch to **Master admin** in the same tenant and browser. Open **Leave → Leave policies → Review & history → Approve policy & download JSON**. The preview requires a different management role from the last editor. HR can review a Master admin draft. The production policy approver and identity checks still need confirmation.
+5. As an employee with the selected designation, apply for one chargeable day of SL. At a threshold of 1 the reason is optional for one day and required above one day. A pending one-day request reserves one day from the common quota. With 12 days allocated and no previous usage, Balances shows 11 available. An employee outside the designation scope cannot select the policy. Review the application under the approval role configured in step 3.
+
+**Implementation and handoff.** The editor, policy review table and employee form live in `src/features/attendance-leave/AttendanceLeave.jsx`. The leave model in the same folder handles draft edits, approval, designation matching, shared quota accounting and chargeable-day validation. `leave-policy-draft` and `leave-policy-approved` export separate JSON operations through the tenant’s existing browser store. Aryu’s API must provide durable shared records, authenticated reviewer identity and server-side validation. The local role switch demonstrates both sides on one browser.
+
+**Validation.** All 113 tenant frontend tests passed and the production build succeeded. New regression cases cover draft persistence and approval, eligibility, legacy policies, revision continuity, shared usage and carry, and exact reason-threshold boundaries. Vite still reports its existing lazy ExcelJS chunk-size warning. The walkthrough above is a manual QA path.
+
+### 2026-12-16 — PEAKHRMS-238 attendance discrepancy review and upload age
+
+In Attendance, pick the report date, choose Import attendance and open the biometric export. New employee/date pairs are inserted. Identical pairs are skipped. For a changed record HR sees the saved and incoming status, IN, OUT or remarks that differ. Select “Use new values” for each approved change before the final Download JSON. Unselected changes retain their saved values. Confirmation is bound to the compared values; earlier approvals cannot authorize a later change. Each replacement keeps the record ID and its correction history. Rows absent from the file remain intact.
+
+The register displays the last successful local import in the tenant timezone and whole hours elapsed. The on-screen warning starts at 24 hours and updates while the page is open. A workspace without import history shows an empty state. An invalid file or a cancelled preview does not record a successful import. Overnight punches and vendor letter codes continue to require review.
+
+The attendance parser and rules exist locally; the backend routers on this branch do not expose an attendance import endpoint. For shared operation, the API needs to return saved attendance by date, the latest successful tenant upload timestamp and confirmed per-row results, including conflict handling when a saved value changes after preview. Until connected, upload history and approvals for changed attendance are browser-local.
+
+Validation: all 110 tenant frontend tests passed and the production build succeeded. Regression coverage includes the 24-hour boundary, per-row approvals, unchanged records and stale confirmations. Changes are in the attendance-leave model, AttendanceLeave.jsx and attendance-leave.test.mjs.
+
+### 2026-12-16 — Company hierarchy, organisation order and biometric import
+
+- **PEAKHRMS-241** — In Steps 1 and 2, select **Add below… → Company / Outlet** on a company. Both routes reuse the existing forms, parent IDs and owning-company duplicate checks. An outlet offers only a child outlet. Step 10 uses the same company and outlet labels in its read-only tree. See `HierarchyTree.jsx` and `TenantOnboarding.jsx`.
+- **PEAKHRMS-242** — Step 5 opens Grades first, followed by Departments and Designations. Grade and department precede the designation in its add/edit form. Step 8 offers the same assignment order on first admin, invite and manage. These are optional setup codes saved with the preview user. Existing assignments survive edits, including historical codes. They do not grant sign-in permissions.
+- **Attendance import** — In Attendance choose a register date covered by the export, then **Import attendance → Choose Excel file**. The supplied November .xls contains OOXML. The parser recognises monthly SNo/E. Code headers and date-specific IN/OUT pairs across location sheets, ignoring unrelated summary sheets. Old six-column workbooks can still be read. The template download was removed. See `src/features/attendance-leave/excel.js` and `AttendanceLeave.jsx`.
+- Exact employee code matching, both working times in order, and a valid attendance date are required for biometric Present rows. Blank pairs are ignored. Letter codes, single punches, reversed times and duplicate codes for a day need review. HR can explicitly select only valid rows. Existing records default to Skip; Replace retains previous values. Saving writes locally and downloads JSON. Live uploads and biometric sync still depend on the API.
+- **Validation** — Exercised the supplied report across all 30 days with a temporary matching directory; no employee fixture is included. Browser checks used three synthetic legal entities, tested parent selection and outlet creation, verified the Grades landing tab, and checked both admin creation forms. The regression suite includes multi-sheet import, historical dates, mixed time cell types and duplicate codes. All 108 tenant tests and the production build passed. An isolated HR browser session opened the original 15 November report slice and correctly blocked all rows against an empty demo directory.
+
+
+### 2026-12-14 — Start the real backend alongside tenant port 5173
+
+Started a dedicated seeded-off Compose project on loopback ports 8014/5446/9244/8094 and connected the existing frontend dev process using process-scoped API/proxy variables. Added exact startup/stop commands, local test-admin details, volume/data boundaries and verification above. Real API health, sign-in and empty saved-setup reads through the frontend proxy succeeded; Step 10 displayed the actual server connection. All 82 backend tests passed after supplying the image-excluded test package at its expected path. Full PostgreSQL UI round-trip/go-live and Postman remain pending for the guided test. No frontend implementation, backend source, `.env.local`, hosted configuration, commit or push changed.
+
+### 2026-12-14 — Combine Aryu's saved-setup branch with local Attendance & Leave
+
+Fast-forwarded only the Codex branch to existing commit `44cdd0e` and restored all local attendance/leave/admin drafts from a retained safety backup/stash. Imported backend files are untouched. Updated `serverSetup.js` to preserve local company/outlet reference IDs while applying server values, keeping leave coverage and existing employees linked; translated hierarchy/numbering/bank/registration company references. Updated `BackendSetupPanel.jsx` so an empty server cannot wipe a local draft and a successful load discards an older check result. Added three resume regression tests, detailed combined-flow/startup/dependency instructions above, and refreshed root README and Attendance & Leave handoff. Tenant 107 tests/build, admin 26 tests and isolated simulated-API browser resume/application/approval checks passed. Real Docker/Postman verification remains pending because Docker is unavailable here. No new project commit, push, QA/main change, data reset or deployment.
 
 ### 2026-12-11 — Prepare ten-step setup delivery; Attendance & Leave remains in progress
 

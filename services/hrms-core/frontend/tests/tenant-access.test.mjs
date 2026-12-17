@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canAccessScreen, canManagePeople, defaultScreen, requestedScreen, rolePages, screenUrl } from '../src/tenantAccess.js';
+import { approvePolicy, canSeePerson, decideApplication, emptyState, policyDraft, savePolicy, submitApplication } from '../src/features/attendance-leave/model.js';
 
 const modules = ['People', 'Attendance', 'Payroll', 'Performance', 'Reports', 'Communications'];
 
@@ -39,4 +40,19 @@ test('screen links preserve tenant handoff fragments and never grant a role', ()
   assert.equal(canAccessScreen('employee', requestedScreen(link), modules), false);
   assert.equal(canAccessScreen('hr', requestedScreen(link + '&role=master'), modules), false);
   assert.equal(requestedScreen('https://tenant.example/#screen=W13'), 'W13');
+});
+
+test('Master admin can maintain attendance/leave without bypassing the policy approval stage', () => {
+  const master = { role: 'master', name: 'Master preview' }, hr = { role: 'hr', name: 'HR preview' };
+  const person = { id: 'person-1', code: 'DEMO1', name: 'Demo Person', joined: '2020-01-01', status: 'Active' };
+  assert.equal(canManagePeople('master'), true);
+  assert.equal(canManagePeople('head'), false);
+  assert.equal(canSeePerson(master, person), true);
+  const draft = { ...policyDraft('2026-12-11'), name: 'Preview policy', code: 'TEST' };
+  const saved = savePolicy(emptyState('tenant-a'), draft, master);
+  const { state, policy } = approvePolicy(saved.state, saved.policy.id, hr);
+  const application = { employee: person.id, from: '2026-12-11', to: '2026-12-11', portion: 'full', typeCode: 'CL', reason: 'Test application' };
+  const submitted = submitApplication(state, application, person, policy, hr, '2026-12-11');
+  assert.throws(() => decideApplication(submitted.state, submitted.request.id, 'Approved', 'Reviewed', master, [person]), /different approval role/);
+  assert.equal(decideApplication(submitted.state, submitted.request.id, 'Approved', 'Reviewed', hr, [person]).request.status, 'Approved');
 });

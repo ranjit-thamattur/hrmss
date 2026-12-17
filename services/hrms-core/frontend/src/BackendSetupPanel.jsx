@@ -63,7 +63,8 @@ export function BackendSetupPanel({ ui, snapshot, goLiveDate, live, onLive, setS
   });
   const loadIntoScreens = () => run('loadforms', async () => {
     const state = await readServer();
-    onLoadSaved(state.doc);
+    // An empty server is not an instruction to erase this browser's unsaved draft.
+    if (state.saved) { onLoadSaved(state.doc); setResult(null); }
     notify(state.saved ? 'Saved setup loaded into the screens' : 'Nothing saved on the server yet');
   });
   const loadStored = () => run('load', async () => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { descendants, hierarchyIssues, hierarchyPath, normalizeHierarchy, parentOptions } from '../src/tenantHierarchy.js';
+import { descendants, hierarchyIssues, hierarchyName, hierarchyPath, normalizeHierarchy, parentOptions } from '../src/tenantHierarchy.js';
 import { addEmployeeRecords } from '../src/employeeOnboarding.js';
 import { serializeCsvRecords, validateEmployeeCsv } from '../src/tenantImport.js';
 import { emptyWorkspace, tenantEmployees } from '../src/tenantWorkspaceModel.js';
@@ -13,6 +13,18 @@ const setup = () => ({
   numbering: { mode: 'entity', keepImported: true, series: [{ entity: 'b', prefix: 'B-', digits: 4, next: 1 }] },
 });
 const person = () => ({ first_name: 'Alex', last_name: 'Sample', date_of_birth: '1994-03-21', gender: 'other', phone: '9000000001', legal_entity_code: 'B', location_code: 'CAF', department_code: 'OPS', designation_code: 'CREW', date_of_joining: '2026-12-07', email: 'alex@example.test', monthly_gross: '10000' });
+
+test('hierarchy labels use the current immediate parent and keep root names plain', () => {
+  const data = normalizeHierarchy(setup());
+  const [root, child] = data.entities;
+  const [hotel, cafe] = data.outlets;
+  assert.equal(hierarchyName(data, root, 'company'), 'Company A');
+  assert.equal(hierarchyName(data, child, 'company'), 'Company B (sub-entity of Company A)');
+  assert.equal(hierarchyName(data, hotel, 'outlet'), 'Hotel (outlet of Company B)');
+  assert.equal(hierarchyName(data, cafe, 'outlet'), 'Café (sub-outlet of Hotel)');
+  hotel.name = 'New Hotel';
+  assert.equal(hierarchyName(data, cafe, 'outlet'), 'Café (sub-outlet of New Hotel)');
+});
 
 test('50 nested companies keep their full path and descendants after JSON reload', () => {
   const entities = Array.from({ length: 50 }, (_, index) => ({ id: String(index), name: `Company ${index}`, parentEntityId: index ? String(index - 1) : '' }));
