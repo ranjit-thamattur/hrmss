@@ -2,9 +2,11 @@
 
 ## Attendance and leave checkpoint — 2026-12-17
 
+**Start here for Aryu’s handoff:** [Employee setup, leave approval, version balances and biometric import](ATTENDANCE_LEAVE_HANDOFF.md#acceptance-walkthrough-for-aryu). It includes the fields to check on existing employees, what each role does, expected results, JSON fields and outstanding integration decisions.
+
 From the repository root, run `npm ci --prefix services/hrms-core/frontend`, then `npm --prefix services/hrms-core/frontend run dev`. Open the tenant frontend on port 5173 and select **HR Manager → Attendance → Import attendance**. Use **Single day** for the register date or **Date range** to review several days from one workbook. **Download JSON** saves the reviewed batch in this browser and exports its results.
 
-For leave, HR drafts the policy, the master admin approves it, and an eligible employee can apply against their available balance. The approval route follows the policy. Attendance and leave use tenant-specific browser storage. Device sync, backend persistence and interpretation of ambiguous biometric punches remain pending. The tenant suite passed 121 tests and the production build succeeded. Earlier dated sections record previous delivery stages.
+For leave, HR drafts the policy, the master admin approves it, and an eligible employee can apply against their available balance. Each leave request follows the approval route in its saved policy version. Attendance and leave use tenant-specific browser storage. Device sync, backend persistence and interpretation of ambiguous biometric punches remain pending. The tenant suite passed 123 tests and the production build succeeded. Earlier dated sections record previous delivery stages.
 
 ### Labels and fixes to check in the demo
 
@@ -530,6 +532,30 @@ The separate frontend-alignment companion embeds its data and SVG renderer, so i
 
 ## Change log
 
+### 2026-12-17 — Available leave across a scheduled policy revision
+
+In **Apply for leave**, **Apply for my leave** and the on-behalf form, the leave start date selects the policy rules for the request. **Available now** uses the allowance already earned as of today. When a later revision starts during the same leave year, the balance follows the employee’s existing paid quota under the same policy. Pending reservations and approved usage are deducted once. Future increases, credits for newly eligible employees and next year's entitlements are excluded from today's allocation.
+
+For Hotel Vivek, selecting 18 December on 17 December uses DEMO 2 v3 for the application and the available Casual leave from v2 for the balance check. This calculation runs in `src/features/attendance-leave/model.js` for both preview and submission. Existing policy versions, application snapshots and stored records require no migration.
+
+Verified with both approved policy exports in an isolated browser. Asha’s employee application and Sam’s HR self-service application each showed 12 days for both start dates. Each two-day submission exported v3 and left 10 days for that employee. The regression test also covers approval, a future allowance increase, next-year leave and an employee joining after the balance date. All 123 tenant tests and the production build passed.
+
+### 2026-12-17 — Employment type on employee records
+
+In **Company setup → Employees** or **Employee directory → Add employee**, choose the person’s employment type when known. To update an existing employee as HR Manager or Master admin, open **Employee directory**, click their row, choose **Edit employment type** and save. The original employee number and linked HR identity are preserved. Reopen the leave form and choose a date covered by an approved policy to check eligibility.
+
+The employee form and leave policy coverage picker share the standard categories and the tenant’s configured employment types. New setup records use the existing CSV field `employment_type_code`. The directory also reads the older `employment_type` field. A blank value stays unspecified until HR supplies it. The change affects the tenant frontend and its local employee data.
+
+Updated `SingleEmployeeDialog.jsx`, `GroupWorkspace.jsx`, `tenantWorkspaceModel.js` and the leave policy editor. All 122 tenant tests and the production build passed. An isolated browser test added an employee with a tenant-defined type, updated two existing employees, and verified Casual leave for both under an approved policy limited to their employment type.
+
+### 2026-12-17 — HR identity and Master admin policy review
+
+The workspace sidebar and personal leave both use the active HR employee linked in **Company setup → Users & roles**. For an unlinked HR session the sidebar displays the role name. The HR Manager creates, edits and resaves policy drafts. In **Leave → Leave policies**, the Master admin opens **Review for approval**, reads the draft and chooses **Approve policy & download JSON**. If it needs changes, contact HR and leave the draft pending. HR edits and saves the same version for another review. This frontend workflow sends no notification.
+
+Only an approved, active policy effective on the requested start date can supply leave types. The employee must also match its coverage and service rules. A previous version can remain applicable until its successor takes effect. The policy’s leave-request approvers govern individual requests separately from Master admin approval of the policy. Older Master-admin-authored drafts can be reopened and saved by HR before review.
+
+Updated the workspace identity in `GroupWorkspace.jsx`, review actions and role checks in `src/features/attendance-leave`, and frontend role tests. All 121 tenant tests and the production build passed. An isolated browser test verified the linked HR name, personal leave identity, read-only Master admin review, approval and subsequent availability of Casual leave.
+
 ### 2026-12-17 — Import attendance for a date range
 
 1. Open **HR Manager → Attendance → Import attendance**. **Single day** uses the date selected on the register.
@@ -594,7 +620,7 @@ The tenant Leave screen lists policy versions in a payroll-style review table wi
 1. As **HR Manager**, open **Leave → Create leave policy**. Under **Coverage & eligibility**, select a designation configured in Company setup. Empty selection covers all designations. Coverage also respects the selected companies, outlets, departments and employment categories.
 2. Under **Leave types**, give Casual leave (CL) an annual quota of 12 days. Add Sick leave (SL), choose **Share with Casual leave**, and set **Reason required above (days)** to 1 for SL. Both types draw from the same entitlement, negative allowance and opening carry. Each keeps its own application limits, notice and reason rule.
 3. Set the employee request approver, review the rules, then choose **Save draft & download JSON**. Refresh and open **Leave policies → Edit draft** to continue editing the same version.
-4. Switch to **Master admin** in the same tenant and browser. Open **Leave → Leave policies → Review & history → Approve policy & download JSON**. The preview requires a different management role from the last editor. HR can review a Master admin draft. The production policy approver and identity checks still need confirmation.
+4. Switch to **Master admin** in the same tenant and browser. Open **Leave → Leave policies → Review for approval → Approve policy & download JSON**. For a change, ask HR to edit and save the draft, then reopen it for approval.
 5. As an employee with the selected designation, apply for one chargeable day of SL. At a threshold of 1 the reason is optional for one day and required above one day. A pending one-day request reserves one day from the common quota. With 12 days allocated and no previous usage, Balances shows 11 available. An employee outside the designation scope cannot select the policy. Review the application under the approval role configured in step 3.
 
 **Implementation and handoff.** The editor, policy review table and employee form live in `src/features/attendance-leave/AttendanceLeave.jsx`. The leave model in the same folder handles draft edits, approval, designation matching, shared quota accounting and chargeable-day validation. `leave-policy-draft` and `leave-policy-approved` export separate JSON operations through the tenant’s existing browser store. Aryu’s API must provide durable shared records, authenticated reviewer identity and server-side validation. The local role switch demonstrates both sides on one browser.

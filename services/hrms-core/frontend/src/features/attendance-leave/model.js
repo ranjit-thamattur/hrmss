@@ -123,7 +123,7 @@ export function policyIssues(draft, policies = []) {
   return [...new Set(issues)];
 }
 export function savePolicy(state, draft, actor) {
-  if (!canManagePeople(actor.role)) throw new Error('Only HR can manage leave policies.');
+  if (actor.role !== 'hr') throw new Error('Only the HR Manager can create or edit a policy draft.');
   const issues = policyIssues(draft, state.policies);
   if (issues.length) throw new Error(issues[0]);
   const previous = state.policies.filter(p => p.policyId === draft.policyId);
@@ -146,8 +146,9 @@ export function savePolicy(state, draft, actor) {
 }
 export function approvePolicy(state, draftId, actor) {
   const draft = state.policies.find(p => p.id === draftId);
-  if (!canManagePeople(actor.role) || draft?.approvalStatus !== 'Draft') throw new Error('Choose a saved draft for approval.');
-  if (actor.role === draft.editorRole) throw new Error('Switch to the other policy reviewer role to approve this draft.');
+  if (actor.role !== 'master') throw new Error('Policy approval requires the Master admin.');
+  if (draft?.approvalStatus !== 'Draft') throw new Error('Choose a saved draft for approval.');
+  if (draft.editorRole !== 'hr') throw new Error('Ask the HR Manager to review and save this draft before approval.');
   const policy = { ...draft, approvalStatus: 'Approved', approvedBy: actor.name, approvedAt: new Date().toISOString() };
   return { state: revision(state, actor, 'Leave policy approved', { policies: state.policies.map(p => p.id === draftId ? policy : p) }, draftId), policy };
 }
@@ -255,11 +256,19 @@ export function balanceFor(state, policy, type, employee, asOf, periodDate = asO
   const relevant = state.requests.filter(matches);
   const used = rounded(relevant.filter(r => r.status === 'Approved').reduce((sum, row) => sum + row.days, 0));
   const pending = rounded(relevant.filter(r => r.status === 'Pending').reduce((sum, row) => sum + row.days, 0));
+  // A future revision governs the request, but only today's effective quota can fund it.
+  let fundingPolicy = policy, fundingType = type;
+  if (policy.effectiveFrom > asOf) {
+    fundingPolicy = policiesAt(state.policies, asOf).find(p => p.policyId === policy.policyId &&
+      leavePeriod(p, asOf).start === period.start && applicable(p, employee) &&
+      (validDate(employee.joined) ? shiftDate(employee.joined, Number(p.minServiceDays)) <= asOf : !Number(p.minServiceDays)));
+    fundingType = fundingPolicy?.types.find(t => t.code === type.code && t.paid && !t.sharedQuotaWith);
+  }
   const opening = state.adjustments.filter(row => matches({ ...row, from: row.cycleStart }) && row.cycleStart === period.start);
-  const carryExpiry = dateObject(period.start); carryExpiry.setUTCMonth(carryExpiry.getUTCMonth() + Number(type.carryExpiryMonths));
-  const carry = type.carryForward && asOf >= period.start && asOf < carryExpiry.toISOString().slice(0, 10)
-    ? Math.min(Number(type.carryCap), opening.reduce((sum, row) => sum + row.carryDays, 0)) : 0;
-  const allocated = !type.paid ? null : period.start > asOf ? 0 : allocation(policy, type, employee, asOf);
+  const carryExpiry = dateObject(period.start); carryExpiry.setUTCMonth(carryExpiry.getUTCMonth() + Number(fundingType?.carryExpiryMonths || 0));
+  const carry = fundingType?.carryForward && asOf >= period.start && asOf < carryExpiry.toISOString().slice(0, 10)
+    ? Math.min(Number(fundingType.carryCap), opening.reduce((sum, row) => sum + row.carryDays, 0)) : 0;
+  const allocated = !type.paid ? null : !fundingType || period.start > asOf ? 0 : allocation(fundingPolicy, fundingType, employee, asOf);
   return { ...period, allocated, carry: rounded(carry), used, pending, available: allocated === null ? null : rounded(allocated + carry - used - pending) };
 }
 export function applicationIssues(state, values, employee, policy, actor, today, holidays = []) {

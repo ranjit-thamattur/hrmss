@@ -2,6 +2,51 @@
 
 Updated **2026-12-17 (Asia/Kolkata)**. Branch: **codex/attendance-leave-frontend**, originally created from QA **a91136e44d67bf58da8d654409ae192be81f2cf3**. The frontend checkpoint includes single-day and date-range imports. See the Excel contract below for range selection, record matching and exported batch fields.
 
+## Acceptance walkthrough for Aryu
+
+Use `codex/attendance-leave-frontend`. From the repository root, run `npm ci --prefix services/hrms-core/frontend` and `npm --prefix services/hrms-core/frontend run dev`. Open [the tenant frontend](http://127.0.0.1:5173/) and use the same browser, origin and tenant when switching roles. A fresh browser has its own employee and policy records. The December dates below reproduce the reported case. For a demo on a later day, use today and tomorrow in the tenant timezone.
+
+### 1. Add an employee or correct an existing record
+
+1. As Master admin, open **Company setup → Step 5 → Organisation**. Configure the departments and designations you intend to use. The test case used Front Office / FOE for Asha and HR / HRM for Sam.
+2. Open **Step 9 → Employees → Add employee**, or use **Employee directory → Add employee** as HR. The shared form now includes **Employment type**. Choose the employee's actual category. Standard options include Permanent, Probation, Contract and Trainee. Tenant-defined types also appear in the policy coverage picker.
+3. For someone already in the directory, click the person's row, choose **Edit employment type**, select the value and **Save**. Reopen the row to check it. This works for both imported records and workspace employees and preserves the employee number and HR link. Leaving the category blank keeps the employee **Unspecified**. A policy limited to Permanent employees will exclude that record.
+4. As Master admin, open **Step 8 → Users & roles → HR Manager employee link**, select Sam and save. On the HR Manager session the sidebar should now say Sam. **Apply for my leave** opens Sam’s record. **Apply on behalf of an employee** lets HR choose another employee in scope.
+
+**Data contract.** Step 9 and directory additions write the chosen value to `companySetup.employeeImport.importedRecords[].employment_type_code` in the setup export. The directory reads that field first, then the older `employment_type` field. Legacy workspace employees use `employmentType`. Employee profile corrections are saved locally. The backend handoff needs to preserve the category and stable employee identity across save and reload.
+
+### 2. Save a draft, review it and check the leave types
+
+1. As HR Manager, open **Leave → Create leave policy**. Choose the effective date and coverage, add a paid leave type such as Casual leave (`CL`), then choose **Save draft & download JSON**. The exported operation is `leave-policy-draft`. A draft alone grants no leave.
+2. As Master admin, open **Leave → Leave policies → Review for approval** on the draft row. Review the policy, then choose **Approve policy & download JSON**. The export records `leave-policy-approved`, the approver and the version. For corrections, contact HR, leave the draft pending, and review again after HR edits and saves it. Approved entries remain available under **Review & history**.
+3. As the employee, open **Apply for leave**. The start date and saved employee profile determine the policy. Check company, outlet, department, designation, employment type, probation eligibility and joining/service dates if the type dropdown is empty. If two different policies qualify, HR resolves the overlapping assignment. Versions of the same policy are selected by effective date.
+4. Submit a request with **Download JSON**. The request keeps its policy version, snapshot and chargeable dates. The approver specified for that request can then record a decision and note under **Approvals**. A request awaiting HR approval can still have a policy that was approved by Master admin.
+
+### 3. Reproduce the balance across versions
+
+Use the same policy and paid quota in the same leave year. In this example v2 is effective on 17 December, v3 on 18 December, and each allows 12 Casual leave days upfront. Both employees meet the coverage rules and have no earlier usage. Run the check as of 17 December.
+
+| Action | Expected result |
+| --- | --- |
+| Asha selects 17 December, then 18 December | **Available now** stays at 12. The second selection uses v3 for the request and the balance already earned under v2. |
+| Asha submits two chargeable days under v3 | The exported request identifies v3. Asha has 10 available and 2 pending. Sam still has 12. |
+| The assigned approver approves Asha’s request | Those two days move from pending to used. Asha still has 10 available. |
+| Sam uses **Apply for my leave** and submits two days | Sam now has 10 available. Asha’s balance stays at 10. |
+
+The calculation uses today's earned allowance for the same policy, quota and leave year. A future increase or a future leave year's allowance does not become spendable early. The same calculation drives the displayed balance and submission validation. No local data migration is required.
+
+### 4. Check a repeated biometric import
+
+In **Attendance → Import attendance**, use **Single day** for the selected register date or **Date range** for one inclusive period. Choose the Excel file once. Each preview row represents one employee on one date. A blank day stays empty. **Rows needing review** counts validation problems. **Review changed records** is a separate decision about valid incoming rows that differ from saved attendance.
+
+For example, five valid dates with two existing records can produce one changed row. If the 15 December saved remark is “test attendance” and the incoming remark is blank, **Use new values for … on 2026-12-15** authorises clearing that remark. Leave the box unchecked to keep it. In either case **Download JSON** saves the three new employee/date pairs and skips the identical pair. A multi-day export contains the selected range and inserted/replaced records. Saving again without changes leaves attendance unduplicated.
+
+### Verification and open dependencies
+
+- Run `npm --prefix services/hrms-core/frontend test` and `npm --prefix services/hrms-core/frontend run build`. At this checkpoint all **123 tenant tests passed** and Vite built successfully, with its existing ExcelJS chunk-size warning. Isolated browser checks exercised Add employee, editing existing employee types, HR identity, read-only policy approval and both personal leave flows using the approved v2/v3 exports.
+- Storage and exports are frontend previews. Server authentication, authoritative role checks, attendance/leave persistence, and device sync are integration work. The later sections describe the records and the separate company-setup API.
+- **Pending with Gerald via Priyanka:** confirm letter marks in the biometric export and the attendance date for overnight IN/OUT pairs. Until confirmed, ambiguous rows are flagged for HR review. HR can skip flagged rows and import valid ones.
+
 ## 2026-12-14 — Aryu setup load/save integration
 
 **Later real-stack check on the same day:** Docker Desktop is now installed; isolated project `peak-hrms-niraj-integration-20261214` serves the real API on 8014, with tenant dev server 5173 proxying to it. All **82 backend tests passed** using their own temporary SQLite DB; real API health/login and saved-setup GET through the frontend proxy passed, with zero saved companies/outlets. Browser Step 10 showed the real connection. No company setup save or Postman run has populated this PostgreSQL stack yet; those remain the user's guided acceptance test. No attendance/leave API was connected. See the tenant README's **Real local stack started later on 2026-12-14** section for exact ports, commands and boundaries. The initial Docker-unavailable note below records the earlier integration pass only.
@@ -18,7 +63,7 @@ The integration-specific edits are frontend `serverSetup.js`, `BackendSetupPanel
 
 Integration update on 2026-12-10: the branch was fast-forwarded to Aryu's existing **63db025415dae51f7e30df87e248b871bd3866ce**, then all uncommitted Attendance & Leave and PEAKHRMS-224 work was restored. His optional company-setup Step 10 API panel is now included; it remains off unless configured and does not connect this attendance/leave module to APIs. See the tenant README and [company-setup integration runbook](../../../docs/integration/RUN-FRONTEND-WITH-BACKEND.md). His backend files are included without local edits. No new project commit or push was created.
 
-**Frontend only. No attendance/leave APIs, biometric integration, database changes, server authentication, email delivery or cloud writes are added. No commit or push is authorised for this work.** The existing admin configuration-to-S3 feature is separate and unchanged.
+Attendance and leave currently use browser storage and JSON exports. Admin configuration uploads to S3 use the separate admin portal flow.
 
 **2026-12-11 role update:** Master admin is now the only tenant preview role that can open Company setup. HR retains attendance/leave and an employee-only import screen. The shared access policy guards direct destinations and both desktop/mobile menus. Master admin can also manage attendance/leave, but a request assigned to HR/head/GM still needs that exact approval role. Existing storage keys, policy/request snapshots, balances, Excel rules and saved records are unchanged. See the tenant README for the complete preview permission matrix and validation. No real role/JWT grant or backend permission change is included.
 
@@ -115,7 +160,7 @@ Each export includes:
 }
 ~~~
 
-Operations: attendance-import, attendance-correction, leave-policy, leave-application, leave-approved, leave-rejected, leave-withdrawn, opening-carry, workspace-snapshot. The export represents the action named in operation; schemaVersion is the frontend format version, not the eventual API contract.
+Operations include `attendance-import`, `attendance-correction`, `leave-policy-draft`, `leave-policy-approved`, `employee-leave-policy-assigned`, `leave-application`, `leave-approved`, `leave-rejected`, `leave-withdrawn`, `opening-carry` and `workspace-snapshot`. The operation identifies the action and schemaVersion identifies the preview format.
 
 - Minimal directory snapshot retains ID/code/name/company/outlet/department/joining/status/category so a new group's module can reopen after its older React-only employee list disappears on reload. It is a last-known preview, not authoritative employee synchronisation. No salary, PAN, Aadhaar, bank, password or token fields are copied into it.
 - Local storage is specific to browser/profile AND origin. Local 5173, hosted tenant and other browsers have separate records. This data is not automatically uploaded to S3 or shared with the admin portal.
@@ -151,4 +196,4 @@ Recorded on 2026-12-10:
 - Browser: actual Excel template downloaded; invalid employee blocked; valid import saved and exported; sync toast; five-section policy editor/review and versioned revision; employee request (balance 12 -> 11 pending); HR approval; approved-leave attendance conflict -> correction/history; reload retained the records.
 - Browser: Meridian has its own empty attendance/leave data; mobile 393x852 and tablet 834x1112 fit the viewport with horizontal table scrolling. No hosted deployment or backend calls were performed.
 
-Start tenant port 5173 → HR Manager → Leave → Create leave policy → Save draft & download JSON. Switch to Master admin → Leave → Leave policies → Review & history → Approve policy & download JSON. Switch role -> Employee -> choose identity -> Apply for leave -> Download JSON. Switch to the policy's approver role -> Approvals -> View -> decision/note -> Download JSON. Browser-test examples were created only in the isolated in-app browser; they do not appear automatically in the user's Chrome.
+Start with the [acceptance walkthrough](#acceptance-walkthrough-for-aryu) for the current HR, Master admin and employee steps. Browser checks use isolated demo records.

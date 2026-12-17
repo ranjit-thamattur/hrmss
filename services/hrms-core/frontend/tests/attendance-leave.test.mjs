@@ -5,13 +5,29 @@ import {
   emptyState, exportEnvelope, importAttendance, leavePeriod, policiesAt, policyDraft, policyIssues, readState,
   requestDays, saveCarry, savePolicy, saveState, storageKey, submitApplication, validateAttendanceRows, withdrawApplication,
 } from '../src/features/attendance-leave/model.js';
-import { linkedHrEmployee } from '../src/tenantWorkspaceModel.js';
+import { emptyWorkspace, employmentTypeOptions, linkedHrEmployee, tenantEmployees } from '../src/tenantWorkspaceModel.js';
 const today = '2026-12-10';
 const people = [{ id: 'e1', code: 'HV001', name: 'Alex Demo', entity: 'company-a', outlet: 'outlet-a', department: 'HK', joined: '2020-01-01', status: 'Active', employmentType: 'Permanent' },
   { id: 'e2', code: 'HV002', name: 'Sam Demo', entity: 'company-b', outlet: 'outlet-b', department: 'KIT', joined: '2020-01-01', status: 'Active' }];
 const hr = { role: 'hr', name: 'HR Demo' };
 const master = { role: 'master', name: 'Master admin' };
 const employee = { role: 'employee', employeeId: 'e1', name: 'Alex Demo' };
+
+test('the directory resolves employment types from current and older employee records for leave coverage', () => {
+  const setup = { entities: [], outlets: [], employmentTypes: ['Seasonal', 'Contract'],
+    employeeImport: { importedRecords: [
+      { employee_number: '1', employment_type_code: 'Seasonal' },
+      { employee_number: '2', employment_type: 'Permanent' },
+      { employee_number: '3' },
+    ] } };
+  const directory = tenantEmployees({ code: 'DEMO' }, setup, emptyWorkspace());
+  assert.deepEqual(directory.map(person => person.employmentType), ['Seasonal', 'Permanent', 'Unspecified']);
+  assert.equal(employmentTypeOptions(setup).filter(value => value === 'Contract').length, 1);
+  assert.ok(employmentTypeOptions(setup).includes('Seasonal'));
+  const { state, policy } = configured({ employmentTypes: ['Seasonal'] });
+  assert.equal(employeePolicyAssignment(state, directory[0], today).policy.id, policy.id);
+  assert.equal(employeePolicyAssignment(state, directory[2], today).policy, undefined);
+});
 
 test('one range import saves one batch and reviews repeat uploads per employee and day', () => {
   const from = '2026-12-14', middle = '2026-12-15', to = '2026-12-16';
@@ -111,7 +127,13 @@ test('policy drafts survive reload, support edits and require a separate reviewe
   saveState(saved.state, 0, storage);
   const restored = readState('demo', storage).state;
   assert.deepEqual(policiesAt(restored.policies, today), []);
-  assert.throws(() => approvePolicy(restored, saved.policy.id, hr), /other policy reviewer/);
+  assert.throws(() => approvePolicy(restored, saved.policy.id, hr), /Master admin/);
+  assert.throws(() => savePolicy(restored, saved.policy, master), /Only the HR Manager/);
+  const oldDraft = { ...saved.policy, editorRole: 'master' };
+  const legacyState = { ...restored, policies: [oldDraft] };
+  assert.throws(() => approvePolicy(legacyState, oldDraft.id, master), /HR Manager/);
+  const resaved = savePolicy(legacyState, oldDraft, hr);
+  assert.equal(approvePolicy(resaved.state, oldDraft.id, master).policy.approvalStatus, 'Approved');
   assert.throws(() => approvePolicy(restored, saved.policy.id, employee), /approval/);
   const edited = savePolicy(restored, { ...saved.policy, description: 'Updated draft' }, hr);
   assert.equal(edited.state.policies.length, 1);
@@ -199,7 +221,7 @@ test('policy validation prevents invalid amounts, duplicate types and ambiguous 
   assert.throws(() => savePolicy(state, { ...policy, reason: 'Change', effectiveFrom: today }, hr), /after the previous/);
   assert.throws(() => savePolicy(state, { ...policy, reason: '', effectiveFrom: '2026-12-11' }, hr), /reason/);
   assert.throws(() => savePolicy(state, { ...policyDraft(today), name: 'Bad', code: 'BAD', types: [{ ...policy.types[0], annualDays: -2 }] }, hr), /non-negative/);
-  assert.throws(() => savePolicy(state, { ...policy, reason: 'test' }, employee), /Only HR/);
+  assert.throws(() => savePolicy(state, { ...policy, reason: 'test' }, employee), /Only the HR Manager/);
 });
 test('a scheduled policy revision cannot rewrite previous versions or existing application snapshots', () => {
   const first = configured();
@@ -212,6 +234,45 @@ test('a scheduled policy revision cannot rewrite previous versions or existing a
   assert.equal(policiesAt(revised.state.policies, '2026-12-16')[0].version, 2);
   assert.equal(JSON.stringify(revised.state.requests[0].policySnapshot), before);
 });
+test('Asha and Sam can request 18 Dec under v3 using their own earned v2 quota on 17 Dec', () => {
+  const asOf = '2026-12-17', tomorrow = '2026-12-18';
+  const initial = configured({ effectiveFrom: '2026-12-01', yearStartMonth: 1 });
+  function revise(previous, effectiveFrom, annualDays) {
+    const draft = { ...previous.policy, effectiveFrom, reason: 'December update',
+      types: [{ ...previous.policy.types[0], annualDays }] };
+    const saved = savePolicy(previous.state, draft, hr);
+    return approvePolicy(saved.state, saved.policy.id, master);
+  }
+  const second = revise(initial, asOf, 12);
+  const third = revise(second, tomorrow, 12);
+  const asha = { ...people[0], name: 'Asha Joseph', joined: '2026-12-01' };
+  const sam = { ...people[1], name: 'Sam Sharma', joined: asOf };
+  const account = (state, person, date) => {
+    const { policy } = employeePolicyAssignment(state, person, date);
+    return balanceFor(state, policy, policy.types[0], person, asOf, date);
+  };
+  for (const person of [asha, sam]) {
+    assert.equal(account(third.state, person, asOf).available, 12);
+    assert.equal(account(third.state, person, tomorrow).available, 12);
+  }
+  const request = { ...application, from: tomorrow, to: '2026-12-19', applicationMode: 'self' };
+  const applied = submitApplication(third.state, request, asha, third.policy, employee, asOf);
+  assert.equal(applied.request.policyVersion, 3);
+  assert.equal(account(applied.state, asha, tomorrow).available, 10);
+  assert.equal(account(applied.state, asha, asOf).pending, 2);
+  const approved = decideApplication(applied.state, applied.request.id, 'Approved', 'Reviewed', hr, [asha, sam]);
+  assert.equal(account(approved.state, asha, tomorrow).used, 2);
+  assert.equal(account(approved.state, asha, tomorrow).available, 10);
+  assert.equal(account(approved.state, sam, tomorrow).available, 12);
+  const personal = submitApplication(approved.state, request, sam, third.policy, { ...hr, employeeId: sam.id }, asOf);
+  assert.equal(account(personal.state, sam, tomorrow).available, 10);
+  assert.equal(account(personal.state, asha, tomorrow).available, 10);
+  const increased = revise(third, '2026-12-20', 20);
+  assert.equal(account(increased.state, asha, '2026-12-20').allocated, 12);
+  assert.equal(account(increased.state, asha, '2027-01-01').allocated, 0);
+  assert.equal(account(increased.state, { ...asha, joined: tomorrow }, tomorrow).allocated, 0);
+});
+
 test('calendar duration honours holidays, weekly offs, intervening-day rules and half-days', () => {
   const { policy } = configured({ weeklyOffDays: [0, 6] });
   const range = { from: '2026-12-11', to: '2026-12-14', portion: 'full' };

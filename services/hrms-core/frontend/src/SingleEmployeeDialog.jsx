@@ -3,6 +3,7 @@ import { X, UserPlus } from 'lucide-react';
 import { addEmployeeRecords } from './employeeOnboarding.js';
 import { assignableDepartments } from './departmentAccess.js';
 import { GENDERS } from './employeePersonalDetails.js';
+import { employmentTypeOptions } from './tenantWorkspaceModel.js';
 
 export function SingleEmployeeDialog({ setup, onSave, onClose, reservedCodes = [] }) {
   const [entityCode, setEntityCode] = useState(setup.entities[0]?.code || '');
@@ -41,6 +42,7 @@ export function SingleEmployeeDialog({ setup, onSave, onClose, reservedCodes = [
     {select('legal_entity_code', 'Legal entity', setup.entities, entityCode, event => setEntityCode(event.target.value))}
     <div key={entityCode}>{select('location_code', 'Outlet', outlets)}</div>
     <div key={`departments-${entityCode}`}>{select('department_code', 'Department', departments)}</div>{select('designation_code', 'Designation', setup.designations)}
+    <label><span>Employment type</span><select name="employment_type_code" defaultValue=""><option value="">Select employment type</option>{employmentTypeOptions(setup).map(type => <option key={type}>{type}</option>)}</select></label>
     <label><span>Email</span><input name="email" type="email" /></label><label><span>Phone *</span><input name="phone" type="tel" required /></label>
     <label><span>Joining date *</span><input name="date_of_joining" type="date" required /></label><label><span>Monthly gross</span><input name="monthly_gross" type="number" min="0" step="0.01" /></label>
     <label className="wide"><span>Employee number (optional)</span><input name="employee_number" /><small>Leave blank to use the configured numbering series.</small></label>

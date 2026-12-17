@@ -49,8 +49,8 @@ test('Master admin can maintain attendance/leave without bypassing the policy ap
   assert.equal(canManagePeople('head'), false);
   assert.equal(canSeePerson(master, person), true);
   const draft = { ...policyDraft('2026-12-11'), name: 'Preview policy', code: 'TEST' };
-  const saved = savePolicy(emptyState('tenant-a'), draft, master);
-  const { state, policy } = approvePolicy(saved.state, saved.policy.id, hr);
+  const saved = savePolicy(emptyState('tenant-a'), draft, hr);
+  const { state, policy } = approvePolicy(saved.state, saved.policy.id, master);
   const application = { employee: person.id, from: '2026-12-11', to: '2026-12-11', portion: 'full', typeCode: 'CL', reason: 'Test application' };
   const submitted = submitApplication(state, application, person, policy, hr, '2026-12-11');
   assert.throws(() => decideApplication(submitted.state, submitted.request.id, 'Approved', 'Reviewed', master, [person]), /different approval role/);
