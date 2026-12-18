@@ -1,5 +1,11 @@
 # Peak HRMS
 
+## Tenant frontend demo — 2026-12-18
+
+In Company setup, Step 7 accepts an Excel holiday calendar. Employees can edit pending personal leave before the first approval decision and submit missed leave with a mandatory reason for HR review. The tenant frontend saves attendance and leave in the browser.
+
+See the [missed-leave walkthrough](services/hrms-core/frontend/README.md#test-a-missed-leave-request-as-riya) and the [holiday calendar template](services/hrms-core/frontend/public/templates/holiday-calendar.xlsx).
+
 ## Attendance and leave frontend checkpoint — 2026-12-17
 
 On `codex/attendance-leave-frontend`, HR can import one day or an inclusive date range from a biometric workbook, review discrepancies, and save a batch to browser storage with a JSON download. The tenant frontend also supports leave-policy approval, employee applications and HR decisions. Device sync and attendance/leave API integration are pending. See the [tenant README](services/hrms-core/frontend/README.md) for the import walkthrough and the [handoff](services/hrms-core/frontend/ATTENDANCE_LEAVE_HANDOFF.md) for the workbook contract.

@@ -246,6 +246,7 @@ export function balanceFor(state, policy, type, employee, asOf, periodDate = asO
   const members = quotaCodes(policy, type);
   type = quotaOwner(policy, type);
   const period = leavePeriod(policy, periodDate);
+  if (asOf > period.end) asOf = period.end;
   const matches = row => {
     if (row.employee !== employee.id || row.policyId !== policy.policyId || row.from < period.start || row.from > period.end) return false;
     if (policy.types.some(current => current.code === row.typeCode)) return members.has(row.typeCode);
@@ -271,10 +272,33 @@ export function balanceFor(state, policy, type, employee, asOf, periodDate = asO
   const allocated = !type.paid ? null : !fundingType || period.start > asOf ? 0 : allocation(fundingPolicy, fundingType, employee, asOf);
   return { ...period, allocated, carry: rounded(carry), used, pending, available: allocated === null ? null : rounded(allocated + carry - used - pending) };
 }
-export function applicationIssues(state, values, employee, policy, actor, today, holidays = []) {
+export function canEditApplication(request, actor) {
+  return Boolean(request && actor.employeeId && request.employee === actor.employeeId &&
+    ['employee', 'hr'].includes(actor.role) && request.status === 'Pending' && request.stage === 0 &&
+    !request.decisions.length && request.applicationMode !== 'behalf' &&
+    (request.requesterEmployeeId ? request.requesterEmployeeId === actor.employeeId : request.requesterRole === 'employee'));
+}
+
+export function isMissedLeave(values, actor, today, original) {
+  return actor.role === 'employee' && values.applicationMode !== 'behalf' && validDate(values.from) &&
+    values.from < today && (!original || original.missedLeave === true);
+}
+
+export function requestApprovalRoles(request) {
+  return request?.missedLeave ? ['hr'] : request?.policySnapshot.approvalRoles || [];
+}
+
+export function applicationIssues(state, values, employee, policy, actor, today, holidays = [], original) {
   const issues = [];
   if (!employee || !canSeePerson(actor, employee) || ['Exited', 'Inactive', 'Deactivated'].includes(employee.status)) return ['Choose an active employee in your scope.'];
   if (values.applicationMode === 'behalf' && !canManagePeople(actor.role)) return ['Only HR or Master admin can apply on behalf of an employee.'];
+  const sameDates = original && original.from === values.from && original.to === values.to;
+  const missed = isMissedLeave(values, actor, today, original);
+  if (validDate(values.from) && values.from < today && !sameDates) {
+    if (original) return ['Past leave dates can’t be changed.'];
+    if (!missed) return ['New leave requests must start today or later.'];
+    if (validDate(values.to) && values.to >= today) return ['Submit missed leave separately from leave for today or later.'];
+  }
   if (actor.role === 'employee' || values.applicationMode === 'self') {
     if (!actor.employeeId || String(employee.id) !== String(actor.employeeId)) return ['Personal leave requires your own linked employee record.'];
     const assigned = employeePolicyAssignment(state, employee, values.from);
@@ -291,7 +315,6 @@ export function applicationIssues(state, values, employee, policy, actor, today,
   if (!validDate(values.from) || !validDate(values.to) || values.to < values.from || !datesBetween(values.from, values.to).length) return ['Choose a valid date range up to 366 days.'];
   const period = leavePeriod(policy, values.from);
   if (values.to > period.end) issues.push('Submit separate applications for separate leave years.');
-  if (values.from < today) issues.push('Applications must start today or later in this frontend preview.');
   if (Number(policy.minServiceDays) > 0 && !validDate(employee.joined)) issues.push('A valid joining date is required to check minimum service.');
   if (validDate(employee.joined) && values.from < shiftDate(employee.joined, Number(policy.minServiceDays))) issues.push('The employee has not met the minimum service requirement.');
   if (!['full', 'first-half', 'second-half'].includes(values.portion)) issues.push('Choose a valid duration.');
@@ -299,8 +322,10 @@ export function applicationIssues(state, values, employee, policy, actor, today,
   const duration = requestDays(policy, values, holidays);
   if (!duration.days) issues.push('The selected dates contain no chargeable leave days.');
   if (duration.days < Number(type.minDays) || duration.days > Number(type.maxDays)) issues.push('Requested duration is outside this leave type’s minimum/maximum limits.');
-  if (type.requireReason && duration.days > Number(type.reasonAboveDays ?? 0) && !values.reason?.trim()) issues.push('Enter a reason for this leave.');
-  if (values.from < shiftDate(today, Number(type.noticeDays))) issues.push('This leave type requires ' + type.noticeDays + ' days of advance notice.');
+  if (missed && !values.reason?.trim()) issues.push('Explain why you are applying after the leave date.');
+  else if (type.requireReason && duration.days > Number(type.reasonAboveDays ?? 0) && !values.reason?.trim()) issues.push('Enter a reason for this leave.');
+  const noticeDays = Number(type.noticeDays);
+  if (!missed && noticeDays > 0 && !(sameDates && type.code === original.typeCode) && values.from < shiftDate(today, noticeDays)) issues.push('This leave type requires ' + noticeDays + (noticeDays === 1 ? ' day' : ' days') + ' of advance notice.');
   if (Number(type.documentAfterDays) > 0 && duration.days >= Number(type.documentAfterDays) && !values.attachment) issues.push('Select a supporting document. Only its metadata is saved in this preview.');
   const overlaps = state.requests.some(row => row.employee === employee.id && ['Pending', 'Approved'].includes(row.status) && row.from <= values.to && row.to >= values.from &&
     !(row.from === row.to && values.from === values.to && row.from === values.from && row.portion !== 'full' && values.portion !== 'full' && row.portion !== values.portion));
@@ -310,8 +335,14 @@ export function applicationIssues(state, values, employee, policy, actor, today,
   if (owner.paid && duration.days > balance.available + (owner.allowNegative ? Number(owner.negativeLimit) : 0)) issues.push('Insufficient available balance, including pending requests.');
   return issues;
 }
-export function submitApplication(state, values, employee, policy, actor, today, holidays = []) {
-  const issues = applicationIssues(state, values, employee, policy, actor, today, holidays);
+export function submitApplication(state, values, employee, policy, actor, today, holidays = [], editing) {
+  const original = editing && state.requests.find(row => row.id === editing.id);
+  if (editing && (!canEditApplication(original, actor) || original.employee !== employee?.id || values.applicationMode !== 'self')) {
+    throw new Error('Only your own pending request can be edited before its first approval decision.');
+  }
+  if (original && (original.editVersion || 0) !== (editing.editVersion || 0)) throw new Error('This request has changed. Reopen it to see the latest details.');
+  const availableState = original ? { ...state, requests: state.requests.filter(row => row.id !== original.id) } : state;
+  const issues = applicationIssues(availableState, values, employee, policy, actor, today, holidays, original);
   if (issues.length) throw new Error(issues[0]);
   const type = policy.types.find(t => t.code === values.typeCode);
   const { days, chargeableDates } = requestDays(policy, values, holidays);
@@ -319,19 +350,25 @@ export function submitApplication(state, values, employee, policy, actor, today,
   const request = { id: id(), employee: employee.id, employeeCode: employee.code, entity: employee.entity, policyId: policy.policyId,
     policyVersionId: policy.id, policyVersion: policy.version, policySnapshot: clone(policy), typeCode: type.code, typeName: type.name,
     from: values.from, to: values.to, portion: values.portion, days, chargeableDates, reason: (values.reason || '').trim(), attachment,
-    status: 'Pending', stage: 0, decisions: [], requestedBy: actor.name, requesterRole: actor.role,
+    status: 'Pending', stage: 0, decisions: [], missedLeave: isMissedLeave(values, actor, today, original), requestedBy: actor.name, requesterRole: actor.role,
     applicationMode: values.applicationMode || (actor.role === 'employee' ? 'self' : 'behalf'),
     requesterEmployeeId: actor.employeeId || null, createdAt: new Date().toISOString() };
-  return { state: revision(state, actor, 'Leave application submitted', { requests: [...state.requests, request] }, request.id), request };
+  if (original) {
+    Object.assign(request, { id: original.id, createdAt: original.createdAt, requestedBy: original.requestedBy,
+      requesterRole: original.requesterRole, updatedBy: actor.name, updatedAt: new Date().toISOString(), editVersion: (original.editVersion || 0) + 1 });
+  }
+  const requests = original ? state.requests.map(row => row.id === original.id ? request : row) : [...state.requests, request];
+  return { state: revision(state, actor, original ? 'Leave application updated' : 'Leave application submitted', { requests }, request.id), request };
 }
 export function decideApplication(state, requestId, decision, reason, actor, people) {
   const request = state.requests.find(r => r.id === requestId);
   const employee = people.find(p => p.id === request?.employee);
   if (!request || request.status !== 'Pending') throw new Error('Only pending applications can be reviewed.');
   if (!['Approved', 'Rejected'].includes(decision)) throw new Error('Choose approve or reject.');
-  if (actor.role === 'employee' || !canSeePerson(actor, employee) || actor.role !== request.policySnapshot.approvalRoles[request.stage]) throw new Error('This application is waiting for a different approval role.');
+  const approvalRoles = requestApprovalRoles(request);
+  if (actor.role === 'employee' || !canSeePerson(actor, employee) || actor.role !== approvalRoles[request.stage]) throw new Error('This application is waiting for a different approval role.');
   if (!reason.trim()) throw new Error('Enter a decision note.');
-  const final = decision === 'Rejected' || request.stage === request.policySnapshot.approvalRoles.length - 1;
+  const final = decision === 'Rejected' || request.stage === approvalRoles.length - 1;
   const updated = { ...request, status: final ? decision : 'Pending', stage: decision === 'Approved' && !final ? request.stage + 1 : request.stage,
     decisions: [...request.decisions, { role: actor.role, actor: actor.name, decision, reason: reason.trim(), at: new Date().toISOString() }] };
   return { state: revision(state, actor, 'Leave ' + (final ? decision.toLowerCase() : 'approval stage completed'), { requests: state.requests.map(r => r.id === request.id ? updated : r) }, request.id), request: updated };

@@ -129,7 +129,7 @@ function biometricRows(book, people, from, to) {
   });
 }
 
-async function loadAttendanceWorkbook(buffer) {
+export async function loadExcelWorkbook(buffer, errorMessage = 'The workbook could not be read, so its attendance dates could not be checked. Open the file in Excel, save a copy as Excel Workbook (.xlsx), and upload that copy.') {
   const book = await workbook();
   try {
     await book.xlsx.load(buffer);
@@ -148,12 +148,12 @@ async function loadAttendanceWorkbook(buffer) {
   } catch {
     // Unreadable archives and invalid XML share the file-reading error below.
   }
-  throw new Error('The workbook could not be read, so its attendance dates could not be checked. Open the file in Excel, save a copy as Excel Workbook (.xlsx), and upload that copy.');
+  throw new Error(errorMessage);
 }
 
 export async function parseAttendanceWorkbook(buffer, people, from, to = from) {
   if (!validDate(from) || !validDate(to) || from > to) throw new Error('Choose a valid start and end date.');
-  const book = await loadAttendanceWorkbook(buffer);
+  const book = await loadExcelWorkbook(buffer);
   const sheet = book.getWorksheet('Attendance');
   if (!sheet || sheet.getRows(1, Math.min(sheet.rowCount, 10))?.some(row => row.getCell(2).text.trim() === 'E. Code')) return biometricRows(book, people, from, to);
   const headers = COLUMNS.map((_, index) => String(textCell(sheet.getCell(1, index + 1)) || '').trim());

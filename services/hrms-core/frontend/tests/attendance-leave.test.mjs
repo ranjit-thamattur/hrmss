@@ -61,6 +61,76 @@ function configured(patch = {}, typePatch = {}) {
 }
 const application = { from: '2026-12-14', to: '2026-12-15', typeCode: 'CL', portion: 'full', reason: 'Personal leave' };
 
+test('Riya cannot change an existing request to a different past date range', () => {
+  const { state, policy } = configured();
+  const riya = { ...people[0], id: 'import-DINE-00001', name: 'Riya Demo', code: 'DINE-00001' };
+  const actor = { role: 'employee', name: riya.name, employeeId: riya.id };
+  const values = { ...application, applicationMode: 'self', from: '2026-12-15', to: '2026-12-15' };
+  const saved = submitApplication(state, values, riya, policy, actor, values.from);
+  const asOf = '2026-12-18';
+  const extended = { ...values, to: '2026-12-16' };
+  assert.deepEqual(applicationIssues(state, extended, riya, policy, actor, asOf, [], saved.request), ['Past leave dates can’t be changed.']);
+  const edited = submitApplication(saved.state, { ...values, reason: 'Updated reason' }, riya, policy, actor, asOf, [], saved.request);
+  assert.equal(edited.request.reason, 'Updated reason');
+  assert.equal(edited.request.id, saved.request.id);
+  assert.equal(submitApplication(state, { ...values, from: asOf, to: asOf }, riya, policy, actor, asOf).request.days, 1);
+});
+
+test('Riya can file missed leave with a reason for HR, including under a policy requiring advance notice and GM approval', () => {
+  const { state, policy } = configured({ approvalRoles: ['gm'] }, { noticeDays: 3, requireReason: false });
+  const asOf = '2026-12-18';
+  const riya = { ...people[0], id: 'import-DINE-00001', name: 'Riya Demo', code: 'DINE-00001' };
+  const actor = { role: 'employee', employeeId: riya.id, name: riya.name };
+  const values = { ...application, applicationMode: 'self', from: '2026-12-16', to: '2026-12-16', reason: 'I missed applying while travelling.' };
+  const send = (changes, current = state) => submitApplication(current, { ...values, ...changes }, riya, policy, actor, asOf);
+  assert.throws(() => send({ reason: '  ' }), /Explain why/);
+  assert.throws(() => send({ to: asOf }), /separately/);
+  assert.throws(() => send({ from: asOf, to: asOf }), /advance notice/);
+  const saved = send({});
+  assert.equal(saved.request.status, 'Pending');
+  assert.equal(saved.request.missedLeave, true);
+  assert.equal(saved.request.reason, values.reason);
+  assert.deepEqual(saved.request.policySnapshot.approvalRoles, ['gm']);
+  assert.throws(() => send({}, saved.state), /overlapping/);
+  assert.throws(() => submitApplication(saved.state, { ...values, reason: ' ' }, riya, policy, actor, asOf, [], saved.request), /Explain why/);
+  const decide = (reviewer, decision) => decideApplication(saved.state, saved.request.id, decision, 'Reviewed late application', reviewer, [riya]);
+  assert.throws(() => decide({ role: 'gm', name: 'GM' }, 'Approved'), /different approval role/);
+  const approved = decide(hr, 'Approved');
+  assert.equal(approved.request.status, 'Approved');
+  assert.equal(balanceFor(approved.state, policy, policy.types[0], riya, asOf).used, 1);
+  const rejected = decide(hr, 'Rejected');
+  assert.equal(balanceFor(rejected.state, policy, policy.types[0], riya, asOf).pending, 0);
+});
+
+test('personal request edits reuse the same reservation and become read-only after a decision', () => {
+  const { state, policy } = configured({ approvalRoles: ['hr', 'gm'] }, { annualDays: 2 });
+  const values = { ...application, applicationMode: 'self' };
+  const original = submitApplication(state, values, people[0], policy, employee, today);
+  const edit = (current, request, changes = {}, who = employee) =>
+    submitApplication(current, { ...values, ...changes }, people[0], policy, who, today, [], request);
+  const updated = edit(original.state, original.request, { reason: 'Updated reason' });
+  assert.equal(updated.state.requests.length, 1);
+  assert.equal(updated.request.id, original.request.id);
+  assert.equal(updated.request.createdAt, original.request.createdAt);
+  assert.equal(updated.request.reason, 'Updated reason');
+  assert.equal(balanceFor(updated.state, policy, policy.types[0], people[0], today).available, 0);
+  const shorter = edit(updated.state, updated.request, { to: values.from });
+  assert.equal(shorter.request.days, 1);
+  assert.equal(balanceFor(shorter.state, policy, policy.types[0], people[0], today).available, 1);
+  assert.throws(() => edit(updated.state, original.request), /changed/);
+  assert.throws(() => edit(original.state, original.request, {}, { ...employee, employeeId: 'e2' }), /own pending/);
+  assert.throws(() => edit(original.state, original.request, { to: '2026-12-16' }), /Insufficient/);
+  const first = decideApplication(updated.state, updated.request.id, 'Approved', 'Reviewed', hr, people);
+  assert.equal(first.request.status, 'Pending');
+  assert.throws(() => edit(first.state, updated.request), /first approval/);
+  const approved = decideApplication(first.state, first.request.id, 'Approved', 'Confirmed', { role: 'gm', name: 'GM' }, people);
+  assert.throws(() => edit(approved.state, updated.request), /first approval/);
+  for (const terminal of [decideApplication(updated.state, updated.request.id, 'Rejected', 'Reviewed', hr, people),
+    withdrawApplication(updated.state, updated.request.id, 'Cancelled', employee, people)]) {
+    assert.throws(() => edit(terminal.state, updated.request), /first approval/);
+  }
+});
+
 test('HR personal leave requires a live employee link and reserves only that employee’s balance', () => {
   const { state, policy } = configured();
   const manager = people[1];

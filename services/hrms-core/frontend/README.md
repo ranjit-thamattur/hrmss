@@ -1,12 +1,22 @@
 # Peak HRMS tenant frontend
 
-## Attendance and leave checkpoint — 2026-12-17
+## Test a missed leave request as Riya
+
+1. Start with an active employee covered by an approved leave policy. This walkthrough uses **Riya Demo** as the example. Select **Switch role / sign out → Employee**, choose the employee in **Preview employee**, and continue.
+2. Open **Leave → Requests** and check the employee’s existing dates. Choose **Apply for leave** and pick a past working day covered by the policy with no pending or approved request. For example, when testing on **18 Dec 2026**, select **16 Dec 2026** for both dates if available.
+3. Enter a **Reason for late application**, for example “I was away and missed filing my request.” Click **Download JSON**. The request appears as **Pending**, with the **Missed leave** label, and reserves the requested days.
+4. Switch to **HR Manager** in the same workspace. Open **Leave → Approvals**, find the employee’s **Missed leave** row and click **View**. Read the reason, select **Approved** or **Rejected**, enter a decision note and click **Download JSON**.
+5. Switch back to Riya and open **Leave → Requests** to see the decision. **Approved** moves the reserved days to used leave. **Rejected** releases the reservation.
+
+Use a separate request for today or future dates. If Riya already has a pending request for the past day and only needs to correct her reason, use **Requests → View → Edit request** before the first approval decision.
+
+## Attendance and leave checkpoint — 2026-12-18
 
 **Start here for Aryu’s handoff:** [Employee setup, leave approval, version balances and biometric import](ATTENDANCE_LEAVE_HANDOFF.md#acceptance-walkthrough-for-aryu). It includes the fields to check on existing employees, what each role does, expected results, JSON fields and outstanding integration decisions.
 
 From the repository root, run `npm ci --prefix services/hrms-core/frontend`, then `npm --prefix services/hrms-core/frontend run dev`. Open the tenant frontend on port 5173 and select **HR Manager → Attendance → Import attendance**. Use **Single day** for the register date or **Date range** to review several days from one workbook. **Download JSON** saves the reviewed batch in this browser and exports its results.
 
-For leave, HR drafts the policy, the master admin approves it, and an eligible employee can apply against their available balance. Each leave request follows the approval route in its saved policy version. Attendance and leave use tenant-specific browser storage. Device sync, backend persistence and interpretation of ambiguous biometric punches remain pending. The tenant suite passed 123 tests and the production build succeeded. Earlier dated sections record previous delivery stages.
+For leave, HR drafts the policy, the master admin approves it, and an eligible employee can apply against their available balance. Current and future requests follow the policy approval route. To report missed leave, an employee opens **Apply for leave**, selects past dates, explains the late application and submits it to HR. Attendance and leave use tenant-specific browser storage. Device sync, backend persistence and interpretation of ambiguous biometric punches remain pending.
 
 ### Labels and fixes to check in the demo
 
@@ -531,6 +541,32 @@ The generator reads backend Git objects at `5b947926723c150c0285fe4d0c61c1dad488
 The separate frontend-alignment companion embeds its data and SVG renderer, so its diagrams and filters do not need a runtime CDN. Google Fonts is optional; system fonts are used when unavailable. The original-format update preserves the source file's Mermaid CDN and font imports instead. Both references separate deployed client configuration, nested legal entities and frontend-only module collections, and mark effective-date/reason forms, history views and consistent sensitive-value masking as pending Jira work.
 
 ## Change log
+
+### 2026-12-18 — Missed-leave demo walkthrough
+
+Added the employee-to-HR test steps above and linked them from the repository README. The walkthrough includes the two roles, a sample date and reason, and the expected balance after each decision. This documentation update uses the previously verified Riya scenario.
+
+### 2026-12-18 — Employee missed-leave requests go to HR
+
+In **Employee → Leave → Apply for leave**, select dates entirely before today in the tenant timezone. The form requires a **Reason for late application** even when the leave type normally makes the reason optional. The employee can submit without advance notice. The effective policy, service eligibility, leave balance, overlap, holiday, duration and document checks still apply. Submit current or future days separately under the normal policy route. A fresh request is distinct from an edit to past dates on a pending request.
+
+HR opens **Leave → Approvals → View** to read the reason and approve or reject the pending request. The request and its downloaded JSON carry `missedLeave: true`. The frontend uses that flag to route it to HR while retaining the original policy snapshot. Existing records without the flag follow their saved policy route. Approval moves reserved days into used leave; rejection releases the reservation. This is a browser-local approval workflow.
+
+Validation: 131 frontend tests passed and the production build succeeded. In isolated Chrome on 18 December, Riya Demo applied for 16 December under a policy normally requiring GM approval and three days’ notice. The form blocked an empty reason. HR saw her explanation in the approval inbox, approved the single request, and the decision persisted after refresh.
+
+### 2026-12-18 — Clear date warning for pending leave edits
+
+In **Leave → Requests → View → Edit request**, changing the range to one that starts in the past shows one message: “Past leave dates can’t be changed.” Keeping the original dates allows an employee to correct the reason on their own pending request before the first approval decision. They can also move the request to an eligible current or future date. The later missed-leave feature above covers fresh employee applications for past dates. A zero-day notice policy permits same-day applications.
+
+The change is in the frontend leave form and its shared validation model. In an isolated Chrome session dated 18 December, extending Riya Demo’s 15 December request to 16 December showed exactly one warning. Restoring the original date and editing her reason saved successfully. The fresh application form blocked a past start date. All 130 frontend tests and the production build passed.
+
+### 2026-12-18 — Bulk holiday calendar and employee leave request edits
+
+- **Company setup → Step 7 → Holiday calendar → Add holiday** opens a choice. **Add holiday** keeps the existing single-date form. **Import calendar** offers a [downloadable Excel workbook](public/templates/holiday-calendar.xlsx). Replace the three illustrative rows with the dates approved by your company. Keep the sheet name `Holidays` and the row-one headers `Date`, `Holiday name`, `Type`. Dates accept Excel date cells or ISO text (`YYYY-MM-DD`). The supported holiday types are National, Paid and Optional.
+- Selecting the file previews the counts. **Import holidays** adds the new rows to the same company setup calendar used by leave calculations. Existing entries and repeated rows with the same date, name and type are skipped. A conflicting type or invalid row blocks the entire import and identifies the row. The limit is 5 MB and 5,000 rows. Calendar coverage still uses the existing **Apply to all outlets** control.
+- **Leave → Requests → View → Edit request** lets an employee, including the linked HR Manager applying personally, update a self-submitted request awaiting its first decision. The existing approval-queue status is **Pending**. **Update request & download JSON** rechecks dates, policy, attachments, overlap and available quota. It replaces the existing reservation, preserves the request ID and original submission time, and records who updated it. A request submitted on another person’s behalf is outside this employee edit flow. Once any approval stage records a decision, or the request is withdrawn, editing is locked.
+- Implementation lives in `HolidayActions.jsx`, `holidayCalendarImport.js` and `features/attendance-leave/`. Both flows use the existing tenant frontend storage and export paths. No new API or database changes.
+- Validation: 129 frontend tests passed and the production build succeeded. In an isolated browser on port 5173, opened single-holiday entry, imported all three Excel rows, verified repeat-upload duplicate handling, submitted Asha’s leave, edited it to half a day, approved it as HR and verified the edit action disappeared.
 
 ### 2026-12-17 — Available leave across a scheduled policy revision
 
