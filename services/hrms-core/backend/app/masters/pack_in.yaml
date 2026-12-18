@@ -1,0 +1,99 @@
+# Masters pack for India - bundled with each release and loaded at every start-up (wireframe "Masters", data model v1.2 0A).
+# Platform rows are updated by each release. Rows a client adds, or platform rows it has customised, are never overwritten.
+#
+# NOT included on purpose: statutory figures (PT slabs, LWF amounts, minimum wages). They change by state and date and must
+# come from a verified source after compliance review (v1.2 section 7) - they are not guessed here.
+version: IN-2026.12.2
+country: IN
+
+# ISO 3166-2:IN code, name, GST state code
+states:
+  - [AN, Andaman and Nicobar Islands, "35"]
+  - [AP, Andhra Pradesh, "37"]
+  - [AR, Arunachal Pradesh, "12"]
+  - [AS, Assam, "18"]
+  - [BR, Bihar, "10"]
+  - [CH, Chandigarh, "04"]
+  - [CT, Chhattisgarh, "22"]
+  - [DH, Dadra and Nagar Haveli and Daman and Diu, "26"]
+  - [DL, Delhi, "07"]
+  - [GA, Goa, "30"]
+  - [GJ, Gujarat, "24"]
+  - [HR, Haryana, "06"]
+  - [HP, Himachal Pradesh, "02"]
+  - [JK, Jammu and Kashmir, "01"]
+  - [JH, Jharkhand, "20"]
+  - [KA, Karnataka, "29"]
+  - [KL, Kerala, "32"]
+  - [LA, Ladakh, "38"]
+  - [LD, Lakshadweep, "31"]
+  - [MP, Madhya Pradesh, "23"]
+  - [MH, Maharashtra, "27"]
+  - [MN, Manipur, "14"]
+  - [ML, Meghalaya, "17"]
+  - [MZ, Mizoram, "15"]
+  - [NL, Nagaland, "13"]
+  - [OR, Odisha, "21"]
+  - [PY, Puducherry, "34"]
+  - [PB, Punjab, "03"]
+  - [RJ, Rajasthan, "08"]
+  - [SK, Sikkim, "11"]
+  - [TN, Tamil Nadu, "33"]
+  - [TG, Telangana, "36"]
+  - [TR, Tripura, "16"]
+  - [UP, Uttar Pradesh, "09"]
+  - [UT, Uttarakhand, "05"]
+  - [WB, West Bengal, "19"]
+
+items:
+  outlet_category:
+    - {code: HOTEL, label: Hotel}
+    - {code: REST, label: Restaurant}
+    - {code: BAR, label: Bar and restaurant}
+    - {code: CAFE, label: Café}
+    - {code: CATER, label: Catering}
+    - {code: BANQ, label: Banquet}
+    - {code: PROD, label: Production (B2B)}
+    - {code: HO, label: Head office}
+
+  # owner_level: ENTITY (one per company) | ENTITY_STATE (one per company per state) | OUTLET (one per outlet).
+  # The list says what CAN be registered; which ones apply to a client is decided per client, never inferred.
+  registration_type:
+    - {code: PF, label: PF (EPFO), attributes: {owner_level: ENTITY, requires_number: true, allows_exempt: true}}
+    - {code: ESI, label: ESI, attributes: {owner_level: ENTITY, requires_number: true, allows_exempt: true}}
+    - {code: TDS, label: TDS (TAN), attributes: {owner_level: ENTITY, requires_number: true, allows_exempt: false}}
+    - {code: GST, label: GST, attributes: {owner_level: ENTITY_STATE, requires_number: true, allows_exempt: true}}
+    - {code: PT, label: Professional tax, attributes: {owner_level: ENTITY_STATE, requires_number: true, allows_exempt: true}}
+    - {code: LWF, label: Labour welfare fund, attributes: {owner_level: ENTITY_STATE, requires_number: false, allows_exempt: true}}
+    - {code: SHOPS, label: Shops and Establishments, attributes: {owner_level: OUTLET, requires_number: true, allows_exempt: true, renewal_alert_days: [60, 30]}}
+    - {code: FSSAI, label: FSSAI, attributes: {owner_level: OUTLET, requires_number: true, allows_exempt: true, renewal_alert_days: [60, 30]}}
+    - {code: CLRA, label: CLRA (contract labour), attributes: {owner_level: OUTLET, requires_number: false, allows_exempt: true, renewal_alert_days: [60, 30]}}
+
+  # Role codes match the role permissions loaded for a new client.
+  role_template:
+    - {code: MASTER_ADMIN, label: Master admin, attributes: {role: master_admin, description: Runs company setup and invites other admins}}
+    - {code: HR, label: HR admin, attributes: {role: hr, description: Company setup and people for the chosen entities or outlets}}
+    - {code: PAYROLL, label: Payroll admin, attributes: {role: payroll_preparer, description: Prepares payroll; views setup}}
+    - {code: FINANCE, label: Finance approver, attributes: {role: finance_approver, description: Approves payroll}}
+    - {code: OUTLET_MANAGER, label: Outlet manager, attributes: {role: outlet_manager, description: People of the chosen outlets}}
+    - {code: HOD, label: Head of department, attributes: {role: hod, description: Own team; sensitive fields masked}}
+    - {code: EMPLOYEE, label: Employee, attributes: {role: employee, description: Own records only}}
+
+  entity_constitution:
+    - {code: PVT_LTD, label: Private limited company}
+    - {code: PUBLIC_LTD, label: Public limited company}
+    - {code: OPC, label: One person company}
+    - {code: LLP, label: Limited liability partnership}
+    - {code: PARTNERSHIP, label: Partnership firm}
+    - {code: PROPRIETORSHIP, label: Sole proprietorship}
+    - {code: TRUST, label: Trust}
+    - {code: SOCIETY, label: Society}
+
+  # Levels of the entity tree (Group > Company > Sub-entity ...). A client can add its own levels.
+  entity_level:
+    - {code: GROUP, label: Group}
+    - {code: COMPANY, label: Legal entity}
+    - {code: SUB_ENTITY, label: Sub-entity}
+    - {code: DIVISION, label: Division}
+
+  statutory_rule: []   # filled after compliance review - see the note at the top

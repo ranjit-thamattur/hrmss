@@ -11,10 +11,13 @@
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
+    "exceljs": "4.4.0",
+    "jszip": "3.10.2",
     "lucide-react": "latest",
     "vite": "latest",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "saxes": "5.0.1"
   },
   "devDependencies": {}
 }

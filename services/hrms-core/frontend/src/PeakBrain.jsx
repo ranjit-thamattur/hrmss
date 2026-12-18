@@ -5,9 +5,8 @@ import {
 } from 'lucide-react';
 
 export const starterConversations = [
-  { id: 'payroll-nov', title: 'Run payroll · November', scope: 'all', outlet: 'all', route: 'W13', updated: '18 min', messages: [{ role: 'user', text: 'Is November payroll ready to run?' }, { role: 'assistant', text: 'Almost. Attendance and monthly inputs are ready across all three entities. Fourteen missed punches still need the HR rule, and one bank account exception is blocking the final run.' }] },
+  { id: 'payroll-nov', title: 'Run payroll · November', scope: 'all', outlet: 'all', route: 'W13', updated: '18 min', messages: [{ role: 'user', text: 'Is November payroll ready to run?' }, { role: 'assistant', text: 'Almost. Attendance and monthly inputs are ready across all three entities. Review the attendance import and bank details before preparing the final run.' }] },
   { id: 'salary-import', title: 'Import salary sheet', scope: 'hvpl', outlet: 'all', route: 'W12', updated: 'Yesterday', messages: [{ role: 'user', text: 'Check the salary input sheet for Hotel Vivek.' }, { role: 'assistant', text: 'The Hotel Vivek sheet has 70 employees. Sixty-eight rows are ready; two advances need employee-code corrections.' }] },
-  { id: 'missed-punches', title: 'Missed punches 16–20 Nov', scope: 'all', outlet: 'all', route: 'W10', updated: 'Yesterday', messages: [{ role: 'user', text: 'Who has missed punches from 16 to 20 November?' }, { role: 'assistant', text: 'Fourteen records are open: six in Hotel Vivek, five in Suresh Lakshan Hotels and three in Vivek Foods. Nine have a rostered shift and can be sent to the HOD for confirmation.' }] },
   { id: 'offer-kavya', title: 'Offer letter · Kavya Ramesh', scope: 'slh', outlet: 'hsl', route: 'W7', updated: '24 Nov', messages: [{ role: 'user', text: 'Prepare Kavya Ramesh’s offer letter.' }, { role: 'assistant', text: 'The bilingual draft is ready for Front Office Associate at Hotel Sri Lakshmi. The ₹15,200 monthly gross is within the G2 band.' }] },
   { id: 'fnf-senthil', title: 'F&F · Senthil Kumar M.', scope: 'slh', outlet: 'realm', route: 'W22', updated: '23 Nov', messages: [{ role: 'user', text: 'What is pending for Senthil’s full and final?' }, { role: 'assistant', text: 'Two clearance items remain: ID card return and POS access removal. Estimated net payable is ₹18,505 once both owners complete their tasks.' }] },
   { id: 'ot-kotagiri', title: 'OT by department, Kotagiri', scope: 'slh', outlet: 'realm', route: 'W20', updated: '20 Nov', messages: [{ role: 'user', text: 'Show overtime by department for Kotagiri.' }, { role: 'assistant', text: 'F&B Service is highest at 108 hours, followed by Kitchen at 65 and Security at 49. Total estimated OT cost is ₹51,120.' }] },
@@ -34,12 +33,12 @@ function answerFor(question, scope, outlet) {
   const scopeName = scopes.find((item) => item.value === scope)?.label || 'the selected scope';
   const outletName = (outlets[scope] || outlets.all).find((item) => item.value === outlet)?.label;
   const context = outlet !== 'all' ? outletName : scopeName;
-  if (query.includes('payroll')) return `Payroll for ${context} is 94% ready. Attendance and monthly inputs are complete; 14 missed punches and one bank detail need review before the run can be approved.`;
+  if (query.includes('payroll')) return `Payroll for ${context} is 94% ready. Attendance and monthly inputs are complete; attendance inputs and bank details need review before the run can be approved.`;
   if (query.includes('absent') || query.includes('attendance')) return `${context} has 178 of 220 employees present today. Eleven are on approved leave or absent, and 31 have a scheduled weekly off.`;
   if (query.includes('licence') || query.includes('registration') || query.includes('compliance')) return `One item needs attention in ${context}: the Hotel Sri Lakshmi FSSAI licence expires on 14 January 2027. The 60-day reminder is already assigned.`;
   if (query.includes('overtime') || query.includes(' ot ')) return `For ${context}, F&B Service has the most overtime at 108 hours. Kitchen follows with 65 hours and Security with 49 hours.`;
   if (query.includes('join')) return `Kavya Ramesh and Arjun Nair join on Monday. Kavya’s documents are 2 of 4 complete; Arjun’s offer is awaiting e-signature.`;
-  return `I checked ${context}. The main priorities are 14 missed punches, two Monday joiners, one F&F due Thursday and the November payroll due on 26 November. Ask me to open any workflow or narrow this to an employee.`;
+  return `I checked ${context}. The main priorities are attendance imports, two Monday joiners, one F&F due Thursday and the November payroll due on 26 November. Ask me to open any workflow or narrow this to an employee.`;
 }
 
 export function PeakBrainWorkspace({ conversation, onSave, onNavigate }) {

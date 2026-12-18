@@ -44,6 +44,18 @@ export function hierarchyIssues(setup) {
   return [...new Set(problems)];
 }
 
+export function hierarchyName(setup, item, kind) {
+  const company = kind === 'company';
+  const name = company ? item.short || item.name : item.name;
+  if (company && !item.parentEntityId) return name;
+  const nestedOutlet = !company && item.parentOutletId;
+  const parentId = nestedOutlet || (company ? item.parentEntityId : item.entity);
+  const parent = (nestedOutlet ? setup.outlets : setup.entities).find(row => row.id === parentId);
+  if (!parent) return name;
+  const relation = company ? 'sub-entity' : nestedOutlet ? 'sub-outlet' : 'outlet';
+  return name + ' (' + relation + ' of ' + (nestedOutlet ? parent.name : parent.short || parent.name) + ')';
+}
+
 export function hierarchyPath(records, id, key) {
   const path = [], seen = new Set();
   let node = records.find(item => item.id === id);
