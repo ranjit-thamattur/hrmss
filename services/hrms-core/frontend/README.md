@@ -231,7 +231,7 @@ The optional **BackendSetupPanel**, inherited from Aryu's baseline, is off by de
 
 Setup downloads remain **peak-hrms.setup-preview**, schemaVersion **1**, mode **frontend-mock**, backendConnected **false**, with group, companySetup and review. employeeImport.importedRecords retains DOB/gender. The operator's six-step configuration uses another format/S3 upload. This commit does not combine contracts or create a provisioning bridge.
 
-Hotel Vivek's entered setup/workflow state persists under **peak-hotel-vivek-workspace-v1**. Its first load of this version archives exact legacy Hotel keys and starts blank; subsequent refreshes keep new records. Master admin can expand **Local Hotel Vivek data** to Reset to blank or Undo last reset. The recoverable backup is **peak-hotel-vivek-reset-backup-v1**. Exact keys/error/restore limits appear below. Other tenants, operator storage/S3, Docker volumes, database and Cognito first-run are not reset. Browser origin/profile/port boundaries apply.
+Hotel Vivek's entered setup/workflow state persists under **peak-hotel-vivek-workspace-v1**. Its first load of this version archives exact legacy Hotel keys and starts blank; subsequent refreshes keep new records. On the loopback development server, Master admin can expand **Local Hotel Vivek data** to Reset to blank or Undo last reset. The recoverable backup is **peak-hotel-vivek-reset-backup-v1**. Exact keys/error/restore limits appear below. Other tenants, operator storage/S3, Docker volumes, database and Cognito first-run are not reset. Browser origin/profile/port boundaries apply.
 
 ### Completed raised Jira fixes included
 
@@ -317,7 +317,7 @@ On the first load without the new Hotel Vivek workspace key, the frontend archiv
 
 The previous raw values are retained in **peak-hotel-vivek-reset-backup-v1**. This is a recoverable reset of active preview data, not secure deletion of all historical copies. The archive must save successfully before active data is cleared; failures are reported and a partial reset attempts rollback. A valid new workspace key prevents the migration from running again. Corrupt new snapshots are reported rather than silently discarded. A storage write failure after editing shows that changes are only in the current session.
 
-While signed in as Master admin, expand **Local Hotel Vivek data** above the workspace. **Reset Hotel Vivek to blank** backs up and clears this tenant again; **Undo last reset** restores the last saved setup, workflow, attendance/leave and owner values and returns to role selection. Only one last-reset backup is kept. Legacy setup/imported employees and saved attendance directory snapshots can be recovered into the common workspace. Raw legacy assistant conversations are restored to their original key for recovery, but the old assistant format is not automatically rendered as new-format chats. No other tenant keys are enumerated or removed. Localhost versus 127.0.0.1, different ports, browsers and hosted URLs have independent stores; each origin resets once when it first loads this version. S3, Docker volumes, databases, identity pools and real backend first-run state are **not reset**.
+On the loopback development server, sign in as Master admin and expand **Local Hotel Vivek data** above the workspace. **Reset Hotel Vivek to blank** backs up and clears this tenant again; **Undo last reset** restores the last saved setup, workflow, attendance/leave and owner values and returns to role selection. Only one last-reset backup is kept. Legacy setup/imported employees and saved attendance directory snapshots can be recovered into the common workspace. Raw legacy assistant conversations are restored to their original key for recovery, but the old assistant format is not automatically rendered as new-format chats. No other tenant keys are enumerated or removed. Localhost versus 127.0.0.1, different ports, browsers and hosted URLs have independent stores; each origin resets once when it first loads this version. S3, Docker volumes, databases, identity pools and real backend first-run state are **not reset**.
 
 ### Files and validation
 
@@ -541,6 +541,12 @@ The generator reads backend Git objects at `5b947926723c150c0285fe4d0c61c1dad488
 The separate frontend-alignment companion embeds its data and SVG renderer, so its diagrams and filters do not need a runtime CDN. Google Fonts is optional; system fonts are used when unavailable. The original-format update preserves the source file's Mermaid CDN and font imports instead. Both references separate deployed client configuration, nested legal entities and frontend-only module collections, and mark effective-date/reason forms, history views and consistent sensitive-value masking as pending Jira work.
 
 ## Change log
+
+### 2026-12-18 — Keep Hotel Vivek reset controls local
+
+The tenant workspace previously showed its reset and undo panel to Hotel Vivek master admins on hosted sites. In `src/App.jsx`, the whole panel now requires a development build served from localhost, 127.0.0.1 or IPv6 loopback. This changes panel visibility only. Existing employee records and browser storage keep their previous behaviour.
+
+Validation: 128 frontend tests passed. The production build succeeded, and its JavaScript assets contained none of the local panel or button labels.
 
 ### 2026-12-18 — Handoff for Aryu
 

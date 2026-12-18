@@ -5,6 +5,8 @@ import { TenantLogin } from './TenantLogin.jsx';
 import { useDemoWorkspace } from './useDemoWorkspace.js';
 import { loadHotelWorkspace, resetHotelWorkspace, restoreHotelWorkspace, saveHotelWorkspace } from './hotelWorkspaceStorage.js';
 
+const localTesting = import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+
 function TenantApp() {
   const handoff = useDemoWorkspace();
   const [hotel, setHotel] = useState(null);
@@ -33,7 +35,7 @@ function TenantApp() {
     } catch (error) { setStorageError(error.message); }
   };
   if (!session) return <>{storageError && <p role="alert">{storageError}</p>}<TenantLogin client={client} onContinue={setSession} /></>;
-  return <>{storageError && <p className="hotel-preview-tools" role="alert">{storageError}</p>}{isHotel && session.role === 'master' && <details className="hotel-preview-tools"><summary>Local Hotel Vivek data</summary><p>Hotel Vivek starts blank. Reset clears only its frontend records, including attendance, leave and renewal owners. A local backup allows you to undo the last reset. No backend data is changed.</p><div><button type="button" className="ob-btn" onClick={() => reset(false)}>Reset Hotel Vivek to blank</button><button type="button" className="ob-btn" onClick={() => reset(true)}>Undo last reset</button></div></details>}<GroupWorkspace key={client.id + session.role} client={client} onUpdate={update} session={session} onSignOut={() => setSession(null)} /></>;
+  return <>{storageError && <p className="hotel-preview-tools" role="alert">{storageError}</p>}{localTesting && isHotel && session.role === 'master' && <details className="hotel-preview-tools"><summary>Local Hotel Vivek data</summary><p>Hotel Vivek starts blank. Reset clears only its frontend records, including attendance, leave and renewal owners. A local backup allows you to undo the last reset. No backend data is changed.</p><div><button type="button" className="ob-btn" onClick={() => reset(false)}>Reset Hotel Vivek to blank</button><button type="button" className="ob-btn" onClick={() => reset(true)}>Undo last reset</button></div></details>}<GroupWorkspace key={client.id + session.role} client={client} onUpdate={update} session={session} onSignOut={() => setSession(null)} /></>;
 }
 
 export default function App() {
