@@ -2,6 +2,8 @@
 
 ## Tenant frontend demo — 2026-12-18
 
+For Aryu: [start the frontend, run the three acceptance checks and find the backend integration rules](services/hrms-core/frontend/README.md#2026-12-18--handoff-for-aryu).
+
 In Company setup, Step 7 accepts an Excel holiday calendar. Employees can edit pending personal leave before the first approval decision and submit missed leave with a mandatory reason for HR review. The tenant frontend saves attendance and leave in the browser.
 
 See the [missed-leave walkthrough](services/hrms-core/frontend/README.md#test-a-missed-leave-request-as-riya) and the [holiday calendar template](services/hrms-core/frontend/public/templates/holiday-calendar.xlsx).

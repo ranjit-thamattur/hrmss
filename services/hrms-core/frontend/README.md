@@ -542,6 +542,20 @@ The separate frontend-alignment companion embeds its data and SVG renderer, so i
 
 ## Change log
 
+### 2026-12-18 — Handoff for Aryu
+
+The feature commit is `66fe44f` on `codex/attendance-leave-frontend`. From the repository root, run `npm ci --prefix services/hrms-core/frontend`, then `npm --prefix services/hrms-core/frontend run dev`. Open the [tenant app on port 5173](http://127.0.0.1:5173/). For leave testing, use an active employee with an approved policy covering the test dates and enough balance.
+
+| Flow | Acceptance check |
+| --- | --- |
+| Bulk holidays | As Master admin, open **Company setup → Step 7 → Holiday calendar → Add holiday → Import calendar**. Import the [Excel template](public/templates/holiday-calendar.xlsx) into an empty calendar. Expect three additions. Select the same file again and expect three duplicates skipped. |
+| Edit a pending request | As the employee, open **Leave → Requests → View → Edit request** before the first approval decision. Change a full day to a half day if the policy allows it. Verify the request ID stays the same and only half a day is reserved. |
+| Missed leave | Follow the [Riya walkthrough](#test-a-missed-leave-request-as-riya). Verify that a blank late reason blocks submission and that HR can approve or reject the request even if the policy normally routes leave to another role. |
+
+**Backend handoff.** These leave actions currently save in the browser and download JSON. Use `src/features/attendance-leave/model.js` and `tests/attendance-leave.test.mjs` as the reference for server-side validation. For edits, check request ownership, pending status, the first approval decision and `editVersion` before replacing the reservation. For late submissions, validate the employee’s dates and reason on the server and route the request to HR. Preserve the original policy snapshot for audit. The frontend exports `missedLeave` on the request.
+
+**Verification.** The isolated feature commit passed all 128 frontend tests and the production build. To repeat those checks, run `npm --prefix services/hrms-core/frontend test` and `npm --prefix services/hrms-core/frontend run build`.
+
 ### 2026-12-18 — Missed-leave demo walkthrough
 
 Added the employee-to-HR test steps above and linked them from the repository README. The walkthrough includes the two roles, a sample date and reason, and the expected balance after each decision. This documentation update uses the previously verified Riya scenario.
