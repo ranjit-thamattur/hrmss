@@ -183,6 +183,12 @@ def person(ctx: Ctx, spec: Spec, v: dict, start: date, end: date | None, rid: in
     from .records import secret_hash
 
     p = m.Person
+    dob = v.get("date_of_birth")
+    if dob:  # PEAKHRMS-249: a date of birth can't be in the future (or implausibly old)
+        if dob > ctx.today:
+            raise bad(f"Date of birth {dob.isoformat()} is in the future.")
+        if dob.year < 1900:
+            raise bad(f"Date of birth {dob.isoformat()} is before 1900.")
     if v.get("pan"):
         dup = ctx.db.scalar(select(p.rid).where(p.client_id == ctx.client_id, p.pan_hash == secret_hash(v["pan"]), p.rid != (rid or -1)).limit(1))
         if dup:
