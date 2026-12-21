@@ -287,7 +287,27 @@ Both manual and CSV entries save these fields directly on each object in **compa
 
 **Download template** includes **date_of_birth** and **gender**, plus the existing employee fields. The CSV requires headers/values for first_name, last_name, date_of_birth, gender and phone, as well as the existing company/outlet/department/designation headers. Use the latest template; a missing required header is reported before import, and missing/invalid row values block that batch. Raw source rows remain available for correction; ready/imported rows use the normalised ISO date. **Edit row** uses required personal controls, including a date picker and labelled gender dropdown, then revalidates the whole staged file. Final import rechecks values rather than trusting stale ready rows.
 
-**Employees added** shows DOB, gender and phone and offers **Edit details**. This updates those five personal fields only, preserving employee number, employment/company/outlet/department/designation, joining date, numbering, imported count and existing source identity. It supports filling old records without re-importing/reassigning them, including records whose department is now inactive. Existing DOB/gender values are never invented or backfilled automatically. Old incomplete records remain saved; **Step 10 -> Employee personal details** lists problems and links back to Step 9 until they are corrected. Step 9 completion also requires valid personal fields. Existing repeat-import and atomic-batch protections remain.
+### Employee employment types
+
+1. As Master admin, open **Step 5 → Organisation → Employment types**. Add the categories you use. Each tile shows the code used by the setup API. Employee selectors offer these configured categories and **Unspecified**.
+2. Choose **Step 9 → Add employee** or **Employee directory → Add employee**. For CSV imports, use the optional `employment_type_code` header. A configured code or name works, including older records that use `employment_type`. Unknown values require correction. Leave the field empty for an unassigned employee.
+3. To correct an existing employee, use **Step 9 → Employees added → Edit details** or open their directory row and choose **Edit employment type**. Select a new type or **Unspecified**, save, then reopen the employee. Clearing removes both the current code and any old name field. Leave policies still match the displayed name. An unassigned employee appears as Unspecified.
+4. In **Step 10 → Download setup JSON**, locate the employee by number under `companySetup.employeeImport.importedRecords[]`. A Permanent assignment has `"employment_type_code": "PERM"`. A cleared assignment omits the field. An unavailable legacy value requires a matching type in Step 5 or a correction in Step 9.
+
+| Step 5 name | Code |
+| --- | --- |
+| Permanent | PERM |
+| Probation | PROB |
+| Contract | CON |
+| Trainee | TRN |
+| Intern | INT |
+| Part-time (example custom category) | PART |
+
+For custom names the wizard uppercases the name, keeps ASCII letters and digits, and uses the first four characters, falling back to X. Explicit codes take precedence. The form rejects new duplicate codes. For example, Part-time and Part time would both produce PART.
+
+**Server handoff for Aryu** — With the API connected, check and save an employee who joined before the employment type was created. Verify the employee's job points to the intended type in PostgreSQL. Repeat the Company-Setup Postman run with a typed employee. The frontend preserves the joining date. Server-side effective dating and job persistence need separate verification.
+
+**Employees added** shows DOB, gender, phone and employment type and offers **Edit details**. This updates the five personal fields and optional employment type while preserving employee number, company, outlet, department, designation, joining date, numbering, imported count and existing source identity. It supports filling old records without re-importing/reassigning them, including records whose department is now inactive. Existing DOB/gender values are never invented or backfilled automatically. Old incomplete records remain saved; **Step 10 -> Employee personal details** lists problems and links back to Step 9 until they are corrected. Step 9 completion also requires valid personal fields. Existing repeat-import and atomic-batch protections remain.
 
 Files: new **src/employeePersonalDetails.js** (shared fields, strict dates/enum/phone checks and immutable personal backfill); changes in **src/SingleEmployeeDialog.jsx**, **src/tenantImport.js**, **src/TenantOnboarding.jsx** and **src/tenantWorkspaceModel.js**. Existing regression fixtures/helpers now supply the required fields; added **tests/employee-personal-details.test.mjs** and valid/invalid **tests/fixtures/employees-personal-*.csv** examples. Fixture data is for explicit testing only and never seeds Hotel Vivek.
 
@@ -557,6 +577,14 @@ The feature commit is `66fe44f` on `codex/attendance-leave-frontend`. From the r
 | Bulk holidays | As Master admin, open **Company setup → Step 7 → Holiday calendar → Add holiday → Import calendar**. Import the [Excel template](public/templates/holiday-calendar.xlsx) into an empty calendar. Expect three additions. Select the same file again and expect three duplicates skipped. |
 | Edit a pending request | As the employee, open **Leave → Requests → View → Edit request** before the first approval decision. Change a full day to a half day if the policy allows it. Verify the request ID stays the same and only half a day is reserved. |
 | Missed leave | Follow the [Riya walkthrough](#test-a-missed-leave-request-as-riya). Verify that a blank late reason blocks submission and that HR can approve or reject the request even if the policy normally routes leave to another role. |
+
+### 2026-12-20 — PEAKHRMS-248 employment type codes and corrections
+
+The employee forms previously sent the display name Permanent. The setup wizard expected PERM and could reject the entire save. The tenant frontend now follows the Step 5 mapping in `setup_submit.py` at `de96444`. See [employee employment types](#employee-employment-types) for the test procedure.
+
+- `src/employmentTypes.js` centralises code mapping, legacy value handling and duplicate code checks. `TenantOnboarding.jsx`, `SingleEmployeeDialog.jsx`, `GroupWorkspace.jsx` and `employeePersonalDetails.js` support configured options, editing and clearing.
+- `tenantImport.js` and `tenantSetupExport.js` normalise CSV, manual entry and older browser records for the wizard. `tenantWorkspaceModel.js` supplies readable names for directory and leave eligibility. `BackendSetupPanel.jsx` surfaces employment type errors before submission.
+- A clean export of the staged frontend passed all 130 tests and the production build. Chrome checks covered changing and clearing through both editors, downloading Step 10 JSON, and adding a Part-time employee with joining date 2026-12-07. The export contained PART and the original date. Database saves and Postman remain pending.
 
 **Backend handoff.** These leave actions currently save in the browser and download JSON. Use `src/features/attendance-leave/model.js` and `tests/attendance-leave.test.mjs` as the reference for server-side validation. For edits, check request ownership, pending status, the first approval decision and `editVersion` before replacing the reservation. For late submissions, validate the employee’s dates and reason on the server and route the request to HR. Preserve the original policy snapshot for audit. The frontend exports `missedLeave` on the request.
 

@@ -89,3 +89,37 @@ test('duplicate import handling is preserved with the new fields and no DOB/gend
   assert.ok(employeePersonalIssues(legacy).some(issue => issue.column === 'date_of_birth'));
   assert.equal(legacy.date_of_birth, undefined); assert.equal(legacy.gender, undefined);
 });
+
+test('Step 9 and CSV use Step 5 codes while leave coverage sees the names', () => {
+  const data = { ...setup(), employmentTypes: ['Permanent', 'Probation', 'Contract', 'Trainee', 'Intern', 'Part-time'] };
+  const codes = ['PERM', 'PROB', 'CON', 'TRN', 'INT', 'PART'];
+  const rows = data.employmentTypes.map((name, i) => ({
+    ...asha(), employee_number: 'E' + i, employment_type_code: i % 2 ? codes[i] : name,
+  }));
+  const csv = validateEmployeeCsv(serializeCsvRecords(rows), data);
+  assert.deepEqual(csv.readyRecords.map(row => row.employment_type_code), codes);
+  const saved = addEmployeeRecords(data, [asha(), ...rows]);
+  const exported = createSetupExport(null, saved, []).companySetup.employeeImport.importedRecords;
+  assert.deepEqual(exported.slice(1).map(row => row.employment_type_code), codes);
+  assert.equal(exported[1].date_of_joining, '2026-04-01');
+  assert.deepEqual(tenantEmployees({}, saved, emptyWorkspace()).slice(1).map(p => p.employmentType), data.employmentTypes);
+  const invalid = validateEmployeeCsv(serializeCsvRecords([{ ...asha(), employment_type_code: 'Unknown' }]), data);
+  assert.equal(invalid.issues[0].column, 'employment_type_code');
+});
+
+test('older labels are exported as codes and Step 9 can change and clear both representations', () => {
+  const saved = addEmployeeRecords({ ...setup(), employmentTypes: ['Permanent', 'Contract'] }, [asha()]);
+  const original = saved.employeeImport.importedRecords[0];
+  original.employment_type = 'Permanent';
+  original.employment_type_code = 'Permanent';
+  const exported = data => createSetupExport(null, data, []).companySetup.employeeImport.importedRecords[0];
+  assert.equal(exported(saved).employment_type_code, 'PERM');
+  assert.equal(original.employment_type_code, 'Permanent');
+  const changed = updateEmployeePersonalDetails(saved, original.employee_number, { ...asha(), employment_type_code: 'CON' });
+  assert.equal(exported(changed).employment_type_code, 'CON');
+  const cleared = updateEmployeePersonalDetails(saved, original.employee_number, { ...asha(), employment_type_code: '' });
+  assert.equal(exported(cleared).employment_type_code, undefined);
+  assert.equal(exported(cleared).employment_type, undefined);
+  assert.equal(exported(cleared).employee_number, original.employee_number);
+  assert.equal(tenantEmployees({}, cleared, emptyWorkspace())[0].employmentType, 'Unspecified');
+});

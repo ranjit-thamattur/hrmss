@@ -1,3 +1,4 @@
+import { withEmploymentType } from './employmentTypes.js';
 import { nextEmployeeCode } from './tenantWorkspaceModel.js';
 import { assignableDepartments } from './departmentAccess.js';
 import { employeePersonalIssues, normaliseBirthDate, PERSONAL_FIELDS } from './employeePersonalDetails.js';
@@ -5,7 +6,7 @@ import { employeePersonalIssues, normaliseBirthDate, PERSONAL_FIELDS } from './e
 // Local preview import: file contents never leave the browser.
 export function serializeCsvRecords(records) {
   if (!records.length) return '';
-  const headers = Object.keys(records[0]);
+  const headers = [...new Set(records.flatMap(record => Object.keys(record)))];
   const quote = value => '"' + String(value ?? '').replaceAll('"', '""') + '"';
   return [headers, ...records.map(record => headers.map(key => record[key]))].map(row => row.map(quote).join(',')).join('\r\n');
 }
@@ -54,6 +55,12 @@ export function validateEmployeeCsv(text, setup) {
     if (imported.has(identity(record)) || (record.employee_number && imported.has(record.employee_number))) return;
     const fail = (column, problem) => issues.push({ id: index + 2, employee: `${record.first_name} ${record.last_name || ''}`.trim(), column, problem, suggestion: 'Correct source file and upload again' });
     const before = issues.length;
+    let employee;
+    try {
+      employee = withEmploymentType(setup, record);
+    } catch (error) {
+      fail('employment_type_code', error.message);
+    }
     for (const issue of employeePersonalIssues(record)) fail(issue.column, issue.problem);
     if (record.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.email)) fail('email', 'Enter a valid email address.');
     if (record.date_of_joining && (!/^\d{4}-\d{2}-\d{2}$/.test(record.date_of_joining) || Number.isNaN(Date.parse(record.date_of_joining)) || new Date(record.date_of_joining).toISOString().slice(0, 10) !== record.date_of_joining)) fail('date_of_joining', 'Enter a valid joining date (YYYY-MM-DD).');
@@ -64,7 +71,7 @@ export function validateEmployeeCsv(text, setup) {
     if (!setup.designations.some(item => item.code === record.designation_code)) fail('designation_code', 'Designation code is not configured.');
     if (record.monthly_gross && (!Number.isFinite(Number(record.monthly_gross)) || Number(record.monthly_gross) < 0)) fail('monthly_gross', 'Monthly gross must be a non-negative number.');
     if (issues.length === before && !imported.has(identity(record)) && !(record.employee_number && imported.has(record.employee_number))) {
-      readyRecords.push({ ...record, date_of_birth: normaliseBirthDate(record.date_of_birth) }); imported.add(identity(record));
+      readyRecords.push({ ...employee, date_of_birth: normaliseBirthDate(record.date_of_birth) }); imported.add(identity(record));
       if (record.employee_number) imported.add(record.employee_number);
     }
   });

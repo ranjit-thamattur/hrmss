@@ -1,3 +1,4 @@
+import { employmentTypeField, setEmploymentType } from './employmentTypes.js';
 import { AttendanceLeaveWorkspace } from './features/attendance-leave/index.jsx';
 import { useAttendanceLeave } from './features/attendance-leave/useAttendanceLeave.js';
 import { SingleEmployeeDialog } from './SingleEmployeeDialog.jsx';
@@ -5,7 +6,7 @@ import { descendants, hierarchyName, normalizeHierarchy } from './tenantHierarch
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Bell, Building2, CalendarDays, Check, CheckCircle2, ChevronRight, Download, FileCheck2, Layers3, Menu, MessageSquare, Plus, Search, Send, ShieldCheck, Sparkles, Users, X } from 'lucide-react';
 import { TenantOnboarding, createTenantSetup } from './TenantOnboarding.jsx';
-import { csvDownload, emptyWorkspace, employmentTypeOptions, linkedHrEmployee, payrollRows, tenantEmployees, tenantNavigation } from './tenantWorkspaceModel.js';
+import { csvDownload, emptyWorkspace, linkedHrEmployee, payrollRows, tenantEmployees, tenantNavigation } from './tenantWorkspaceModel.js';
 import { canAccessScreen, canManagePeople, canUseAssistant } from './tenantAccess.js';
 import { useTenantScreen } from './useTenantScreen.js';
 import { AccessDenied } from './AccessDenied.jsx';
@@ -36,7 +37,7 @@ function Metrics({ items }) { return <div className="gw-metrics">{items.map(([na
 function RecordDialog({ model, close }) {
   const [error, setError] = useState('');
   useEffect(() => { const handle = e => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', handle); return () => window.removeEventListener('keydown', handle); }, [close]);
-  return <div className="gw-modal-layer"><button aria-label="Close form" className="gw-scrim" onClick={close} /><form className="gw-modal" role="dialog" aria-modal="true" aria-label={model.title} onSubmit={e => { e.preventDefault(); const values = Object.fromEntries(new FormData(e.currentTarget)); const problem = model.save(values); if (problem) setError(problem); else close(); }}><header><span><Plus size={19} /></span><div><h2>{model.title}</h2><p>{model.subtitle || 'This change applies to the current group only.'}</p></div><button type="button" aria-label="Close" onClick={close}><X size={18} /></button></header><div className="gw-dialog-fields">{error && <p className="gw-error" role="alert">{error}</p>}{model.fields.map(item => <label key={item.name}><span>{item.label}{item.required && ' *'}</span>{item.type === 'select' ? <select name={item.name} defaultValue={model.values?.[item.name] || ''} required={item.required}><option value="">Choose {item.label.toLowerCase()}</option>{(item.options || []).map(o => <option key={typeof o === 'string' ? o : o.value} value={typeof o === 'string' ? o : o.value}>{typeof o === 'string' ? o : o.label}</option>)}</select> : item.type === 'textarea' ? <textarea name={item.name} defaultValue={model.values?.[item.name] || ''} required={item.required} /> : <input autoFocus={item === model.fields[0]} name={item.name} type={item.type} min={item.type === 'number' ? '0' : undefined} step={item.type === 'number' ? 'any' : undefined} defaultValue={model.values?.[item.name] ?? (item.type === 'date' ? today() : '')} required={item.required} />}</label>)}</div><footer><Button type="button" onClick={close}>Cancel</Button><Button type="submit" primary>{model.submit || 'Save record'}</Button></footer></form></div>;
+  return <div className="gw-modal-layer"><button aria-label="Close form" className="gw-scrim" onClick={close} /><form className="gw-modal" role="dialog" aria-modal="true" aria-label={model.title} onSubmit={e => { e.preventDefault(); const values = Object.fromEntries(new FormData(e.currentTarget)); const problem = model.save(values); if (problem) setError(problem); else close(); }}><header><span><Plus size={19} /></span><div><h2>{model.title}</h2><p>{model.subtitle || 'This change applies to the current group only.'}</p></div><button type="button" aria-label="Close" onClick={close}><X size={18} /></button></header><div className="gw-dialog-fields">{error && <p className="gw-error" role="alert">{error}</p>}{model.fields.map(item => <label key={item.name}><span>{item.label}{item.required && ' *'}</span>{item.type === 'select' ? <select name={item.name} defaultValue={model.values?.[item.name] || ''} required={item.required}>{item.required && <option value="">Choose {item.label.toLowerCase()}</option>}{(item.options || []).map(o => <option key={typeof o === 'string' ? o : o.value} value={typeof o === 'string' ? o : o.value}>{typeof o === 'string' ? o : o.label}</option>)}</select> : item.type === 'textarea' ? <textarea name={item.name} defaultValue={model.values?.[item.name] || ''} required={item.required} /> : <input autoFocus={item === model.fields[0]} name={item.name} type={item.type} min={item.type === 'number' ? '0' : undefined} step={item.type === 'number' ? 'any' : undefined} defaultValue={model.values?.[item.name] ?? (item.type === 'date' ? today() : '')} required={item.required} />}</label>)}</div><footer><Button type="button" onClick={close}>Cancel</Button><Button type="submit" primary>{model.submit || 'Save record'}</Button></footer></form></div>;
 }
 
 export function GroupWorkspace({ client, onUpdate, session = { role: 'hr', employeeId: '' }, onSignOut }) {
@@ -124,21 +125,22 @@ export function GroupWorkspace({ client, onUpdate, session = { role: 'hr', emplo
   const dayOneTasks = ['Induction', 'Equipment issued', 'Shift assigned', 'Buddy assigned', 'Access configured'];
   const currentPerson = people.find(person => person.id === selectedPerson);
   const editEmploymentType = person => {
-    const options = employmentTypeOptions(setup, [person.employmentType]);
-    openForm('Edit employment type', [field('employmentType', 'Employment type', 'select', options)], ({ employmentType }) => {
-      if (!canManagePeople(role) || !options.includes(employmentType)) return 'Choose an available employment type.';
+    const typeField = employmentTypeField(setup, { employment_type: person.employmentType });
+    openForm('Edit employment type', [typeField], ({ employment_type_code: code }) => {
+      const selected = typeField.options.find(option => option.value === code);
+      if (!canManagePeople(role) || !selected || selected.unavailable) return 'Choose a configured employment type or Unspecified.';
       const summary = 'Updated employment type for ' + person.name;
       const imported = setup.employeeImport?.importedRecords || [];
       const index = imported.findIndex((record, i) => 'import-' + (record.employee_number || i) === person.id);
       if (index >= 0) {
         const importedRecords = imported.map((record, i) => i === index
-          ? { ...record, employment_type_code: employmentType, ...(record.employment_type !== undefined && { employment_type: employmentType }) }
+          ? setEmploymentType(setup, record, code)
           : record);
         update({}, summary, person.id, { ...setup, employeeImport: { ...setup.employeeImport, importedRecords } });
       } else {
-        update({ people: data.people.map(record => record.id === person.id ? { ...record, employmentType } : record) }, summary, person.id);
+        update({ people: data.people.map(record => record.id === person.id ? { ...record, employmentType: selected.label } : record) }, summary, person.id);
       }
-    }, { employmentType: person.employmentType }, 'Save');
+    }, { employment_type_code: typeField.value }, 'Save');
   };
 
   const overview = () => <div className="gw-stack"><Metrics items={[["Employees", people.length, 'From your directory'], ['Present today', scoped('attendance').filter(r => r.date === today() && r.status === 'Present').length, 'Recorded attendance'], ['Pending approvals', scoped('leave').filter(r => r.status === 'Pending').length, 'Awaiting a decision'], ['Companies', entities.length, 'Configured legal entities']]} /><div className="gw-two-col"><Card title="Workforce by department" subtitle="Based on your employee directory"><div className="gw-bars">{setup.departments.length ? setup.departments.map(department => { const count = people.filter(p => p.department === department.code).length; return <div key={department.code}><span>{department.name}</span><div><i style={{ width: `${people.length ? count / people.length * 100 : 0}%` }} /></div><strong>{count}</strong></div>; }) : <Empty title="No departments configured" />}</div></Card><Card title="Needs attention" subtitle="Actions for this group only">{scoped('leave').filter(r => r.status === 'Pending').length ? <button className="gw-attention" onClick={() => go('W26')}><CalendarDays size={19} /><div><strong>Leave requests awaiting approval</strong><small>{scoped('leave').filter(r => r.status === 'Pending').length} pending requests</small></div><ChevronRight size={16} /></button> : <Empty title="You’re all caught up" text="New requests and exceptions will appear here." />}</Card></div><Card title="Recent activity" subtitle="Changes made in this preview session"><div className="gw-event-list">{data.events.length ? data.events.slice(0, 5).map(event => <article key={event.id}><span><CheckCircle2 size={16} /></span><div><strong>{event.summary}</strong><small>{event.actor} · {new Date(event.time).toLocaleString()}</small></div></article>) : <Empty title="No activity yet" />}</div></Card></div>;

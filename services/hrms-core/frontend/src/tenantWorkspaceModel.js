@@ -1,9 +1,11 @@
+import { employeeType, configuredTypes } from './employmentTypes.js';
+
 export function emptyWorkspace() {
   return { people: [], candidates: [], attendance: [], leave: [], inputs: [], runs: [], cycles: [], ratings: [], increments: [], exits: [], notices: [], approvals: [], events: [], chats: [] };
 }
 
 export function employmentTypeOptions(setup, existing = []) {
-  return [...new Set(['Permanent', 'Probation', 'Contract', 'Trainee', ...(setup.employmentTypes || []), ...existing])]
+  return [...new Set(['Permanent', 'Probation', 'Contract', 'Trainee', ...configuredTypes(setup).map(type => type.label), ...existing])]
     .filter(value => value && value !== 'Unspecified');
 }
 
@@ -17,7 +19,7 @@ export function tenantEmployees(client, setup, workspace) {
     outlet: setup.outlets.find(item => item.code === record.location_code && item.entity === setup.entities.find(entity => entity.code === record.legal_entity_code)?.id)?.id || '',
     department: record.department_code,
     designation: record.designation_code,
-    grade: record.grade_code || '', employmentType: record.employment_type_code || record.employment_type || 'Unspecified',
+    grade: record.grade_code || '', employmentType: employeeType(setup, record).label,
     email: record.email || '', phone: record.phone || '', joined: record.date_of_joining || '',
     date_of_birth: record.date_of_birth || '', gender: record.gender || '',
     salary: Number(record.monthly_gross || 0), status: 'Active',

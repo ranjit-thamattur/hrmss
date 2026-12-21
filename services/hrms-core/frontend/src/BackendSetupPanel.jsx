@@ -1,3 +1,4 @@
+import { EmploymentTypeError } from './employmentTypes.js';
 import { useEffect, useState } from 'react';
 import { AlertCircle, AlertTriangle, Check, CloudUpload, Database, Download, LogIn, LogOut, RefreshCw, Rocket, SearchCheck, Server } from 'lucide-react';
 import { ApiError, countTree, goLive, loadSetup, saveToken, savedToken, serverAudit, serverBlockers, serverHealth, serverReview, signIn, submitSetup, summarise, treeLines, wizardStepFor } from './hrmsApi.js';
@@ -37,7 +38,7 @@ export function BackendSetupPanel({ ui, snapshot, goLiveDate, live, onLive, setS
 
   const fail = error => {
     if (error instanceof ApiError && error.status === 401) { saveToken(''); setToken(''); }
-    setProblem(error instanceof ApiError ? error.message : 'Something went wrong. Please try again.');
+    setProblem(error instanceof ApiError || error instanceof EmploymentTypeError ? error.message : 'Something went wrong. Please try again.');
   };
   const run = async (label, work) => {
     if (busy) return; // no double submissions

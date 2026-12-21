@@ -1,3 +1,5 @@
+import { withEmploymentType } from './employmentTypes.js';
+
 // A frontend handoff snapshot, not an API request or a database seed.
 export function createSetupExport(group, data, checks, exportedAt = new Date().toISOString()) {
   const source = group || { name: data.groupName || 'Hotel Vivek Group', code: data.groupCode || 'HV' };
@@ -22,6 +24,11 @@ export function createSetupExport(group, data, checks, exportedAt = new Date().t
       checks: checks.map(({ label, detail, pass, step }) => ({ label, detail, pass, step })),
     },
   };
+  // Older local records can still contain the display name in either employment field.
+  const employees = snapshot.companySetup.employeeImport;
+  if (employees.importedRecords) {
+    employees.importedRecords = employees.importedRecords.map(record => withEmploymentType(data, record));
+  }
   // Detach the export from mutable React state before passing it to a consumer.
   return JSON.parse(JSON.stringify(snapshot));
 }

@@ -1,5 +1,9 @@
 # Peak HRMS
 
+## PEAKHRMS-248 employment types
+
+In **Company setup → Step 5 → Employment types**, add each category before assigning it. **Step 9** and **Employee directory** display the category name. Step 10 sends its code, for example `PERM` for Permanent. Use **Unspecified** to clear an assignment. See the [tenant README](services/hrms-core/frontend/README.md#employee-employment-types) for CSV and server verification.
+
 ## Tenant frontend demo — 2026-12-18
 
 For Aryu: [start the frontend, run the three acceptance checks and find the backend integration rules](services/hrms-core/frontend/README.md#2026-12-18--handoff-for-aryu).

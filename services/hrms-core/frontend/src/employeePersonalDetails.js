@@ -1,3 +1,5 @@
+import { setEmploymentType } from './employmentTypes.js';
+
 export const PERSONAL_FIELDS = ['first_name', 'last_name', 'date_of_birth', 'gender', 'phone'];
 export const GENDERS = [{ value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }, { value: 'other', label: 'Other' }];
 
@@ -42,5 +44,9 @@ export function updateEmployeePersonalDetails(setup, employeeNumber, values) {
   const issues = employeePersonalIssues(details);
   if (issues.length) throw new Error(issues.map(item => item.problem).join(' '));
   details.date_of_birth = normaliseBirthDate(details.date_of_birth);
-  return { ...setup, employeeImport: { ...setup.employeeImport, importedRecords: records.map(item => item === record ? { ...item, ...details } : item) } };
+  const updated = { ...record, ...details };
+  const employee = Object.hasOwn(values, 'employment_type_code')
+    ? setEmploymentType(setup, updated, values.employment_type_code)
+    : updated;
+  return { ...setup, employeeImport: { ...setup.employeeImport, importedRecords: records.map(item => item === record ? employee : item) } };
 }
