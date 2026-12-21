@@ -234,16 +234,21 @@ def _store_document(ctx: Ctx, response: Response, owner_type: str, owner_rid: in
 
 
 # ---------------------------------------------------------------- client, pending changes, audit
-extra = APIRouter(tags=["01 Client, approvals and audit"])
+extra = APIRouter(tags=["01 Tenant, approvals and audit"])
 
 
-@extra.get("/api/setup/client", summary="This client (from its YAML file; change the YAML and redeploy to update)")
-def client(ctx: C) -> dict:
+@extra.get("/api/setup/tenant", summary="This tenant (from the client YAML file; change the YAML and redeploy to update)")
+def tenant(ctx: C) -> dict:
     access.require(ctx, "client", "view")
-    c = ctx.db.get(m.Client, ctx.client_id)
+    c = ctx.db.get(m.Tenant, ctx.client_id)
     return {"id": c.id, "code": c.code, "name": c.name, "country": c.country, "default_currency": c.default_currency,
             "financial_year_start_month": c.fy_start_month, "aws_account_id": c.aws_account_id, "aws_region": c.aws_region,
             "domain": c.domain, "database_name": c.database_name, "settings": c.settings, "updated_at": c.updated_at}
+
+
+@extra.get("/api/setup/client", deprecated=True, summary="Old name of GET /api/setup/tenant (kept one release, PEAKHRMS-244)")
+def client(ctx: C) -> dict:
+    return tenant(ctx)
 
 
 @extra.get("/api/setup/changes", summary="Backdated changes waiting for approval (status=pending|approved|rejected|all)")

@@ -71,7 +71,7 @@ class OnboardIn(BaseModel):
     change_reason: str | None = "Onboarding"
 
 
-def required_person_fields(client: m.Client | None) -> list[str]:
+def required_person_fields(client: m.Tenant | None) -> list[str]:
     conf = (client.settings or {}).get("onboarding") if client else None
     return list((conf or {}).get("required_person_fields") or ["first_name"])
 
@@ -101,7 +101,7 @@ def add_assignment(ctx: Ctx, person_rid: int, job: AssignmentIn, primary: bool, 
 def onboard(ctx: Ctx, body: OnboardIn) -> dict[str, Any]:
     access.require(ctx, "persons", "create")
     access.require(ctx, "employment-assignments", "create")
-    client = ctx.db.get(m.Client, ctx.client_id)
+    client = ctx.db.get(m.Tenant, ctx.client_id)
     missing = [f for f in required_person_fields(client) if not body.person.get(f)]
     if missing:
         raise HTTPException(422, f"{client.name if client else 'This client'} needs these person fields at onboarding: {', '.join(missing)}.")

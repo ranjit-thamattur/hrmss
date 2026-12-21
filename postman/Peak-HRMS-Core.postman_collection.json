@@ -14255,19 +14255,19 @@
               ]
             },
             {
-              "name": "This client (from client.yaml)",
+              "name": "This tenant (from client.yaml)",
               "request": {
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/api/setup/client",
+                  "raw": "{{baseUrl}}/api/setup/tenant",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "api",
                     "setup",
-                    "client"
+                    "tenant"
                   ]
                 },
                 "description": "",

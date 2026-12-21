@@ -4,12 +4,25 @@
 # each run starts a new project (= a new, empty database) with its own image and ports.
 #
 #   bash scripts/check-own-stack.sh                 # uses hrms-aryu-<date-time>, image peak-hrms-api:aryu-test, API port 8011
-#   P=hrms-aryu-try2 API_PORT=8021 bash scripts/check-own-stack.sh
+#   P=hrms-aryu-try2 API_PORT=8021 DB_PORT=5453 COGNITO_PORT=9250 ADMINER_PORT=8102 bash scripts/check-own-stack.sh
+# Ports are picked automatically when API_PORT is not set. Postman leaves its demo company in this database,
+# so for a browser demo start an EMPTY stack with scripts/empty-stack.sh.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-P="${P:-hrms-aryu-$(date +%m%d-%H%M)}"
-export API_IMAGE="${API_IMAGE:-peak-hrms-api:aryu-test}" API_PORT="${API_PORT:-8011}" DB_PORT="${DB_PORT:-5443}"
-export COGNITO_PORT="${COGNITO_PORT:-9240}" ADMINER_PORT="${ADMINER_PORT:-8092}" SEED_DEMO=false
+P="${P:-hrms-aryu-$(date +%m%d-%H%M%S)}"
+export API_IMAGE="${API_IMAGE:-peak-hrms-api:aryu-test}" SEED_DEMO=false
+
+# Ports: the first free set of 8011/5443/9240/8092, +10, +20 ... (older test stacks keep running untouched).
+in_use() { (echo > "/dev/tcp/127.0.0.1/$1") >/dev/null 2>&1; }
+if [ -z "${API_PORT:-}" ]; then
+  for o in 0 10 20 30 40 50 60 70 80 90; do
+    if ! in_use $((8011+o)) && ! in_use $((5443+o)) && ! in_use $((9240+o)) && ! in_use $((8092+o)); then
+      API_PORT=$((8011+o)) DB_PORT=$((5443+o)) COGNITO_PORT=$((9240+o)) ADMINER_PORT=$((8092+o)); break
+    fi
+  done
+fi
+export API_PORT DB_PORT="${DB_PORT:-5443}" COGNITO_PORT="${COGNITO_PORT:-9240}" ADMINER_PORT="${ADMINER_PORT:-8092}"
+[ -n "${API_PORT:-}" ] || { echo "No free ports found: list your stacks with  docker ps  and stop an old test stack of yours."; exit 1; }
 REPORT="check-report-$P.txt"
 BASE="http://localhost:$API_PORT"
 
@@ -19,18 +32,24 @@ for i in $(seq 1 60); do curl -fs "$BASE/api/health" >/dev/null && break; sleep 
 docker compose -p "$P" exec -T api python -m app.admin local-admin setup.admin@example.com
 
 echo "== Backend tests (inside the API container)"
-docker compose -p "$P" exec -T api sh -c "pip install -q --user pytest==8.3.4 >/dev/null 2>&1; python -m pytest -q tests" | tee .pytest.out
-PYTEST=$(grep -E "passed|failed|error" .pytest.out | tail -1)
+# the image leaves tests out (.dockerignore), so copy them into this test container first
+docker compose -p "$P" cp services/hrms-core/backend/tests api:/app/tests
+docker compose -p "$P" exec -T -e PYTHONDONTWRITEBYTECODE=1 api sh -c \
+  "pip install -q --user pytest==8.3.4 >/dev/null 2>&1; python -m pytest -q -p no:cacheprovider tests" | tee .pytest.out
+PYTEST=$(grep -E "[0-9]+ (passed|failed)|error" .pytest.out | tail -1)
+[ -n "$PYTEST" ] || PYTEST="DID NOT RUN (see the output above)"
 
 echo "== Postman Company-Setup on the fresh stack"
 npx -y newman run postman/Company-Setup.postman_collection.json -e postman/company-setup-local.postman_environment.json \
   --env-var "baseUrl=$BASE" | tee .newman.out
 NEWMAN=$(grep -E "│ +assertions" .newman.out | tr -s ' │' ' ' | awk '{print "assertions: " $2 " run, " $3 " failed"}')
+[ -n "$NEWMAN" ] || NEWMAN="DID NOT RUN (see the output above)"
 
 echo "== Frontend tests and build"
 npm --prefix services/hrms-core/frontend install --no-audit --no-fund >/dev/null
 npm --prefix services/hrms-core/frontend test 2>&1 | tee .npmtest.out
 FE_TEST=$(grep -E "^# (pass|fail)" .npmtest.out | tr '\n' ' ')
+[ -n "$FE_TEST" ] || FE_TEST="DID NOT RUN (see the output above)"
 if npm --prefix services/hrms-core/frontend run build > .build.out 2>&1; then FE_BUILD="build OK"; else FE_BUILD="build FAILED (see .build.out)"; fi
 
 {

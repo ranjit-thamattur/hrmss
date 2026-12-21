@@ -26,6 +26,15 @@ CORE_TABLES = [
     "statutory_registrations", "weekly_off_patterns",
 ]
 
+# Tables renamed later keep their old name in CORE_TABLES (history) and are built under today's name:
+# a new database gets "tenants" straight away and 0005 then has nothing to rename.
+RENAMED = {"clients": "tenants"}  # 0005_tenant_table (PEAKHRMS-244)
+
+
+def _core_tables() -> list:
+    return [Base.metadata.tables[RENAMED.get(t, t)] for t in CORE_TABLES]
+
+
 AUDIT_GUARD = """
 CREATE OR REPLACE FUNCTION audit_log_append_only() RETURNS trigger AS $$
 BEGIN
@@ -40,7 +49,7 @@ FOR EACH ROW EXECUTE FUNCTION audit_log_append_only();
 
 def upgrade() -> None:
     bind = op.get_bind()
-    Base.metadata.create_all(bind=bind, tables=[Base.metadata.tables[t] for t in CORE_TABLES])
+    Base.metadata.create_all(bind=bind, tables=_core_tables())
     if bind.dialect.name == "postgresql":
         op.execute(AUDIT_GUARD)
 
@@ -49,4 +58,6 @@ def downgrade() -> None:
     bind = op.get_bind()
     if bind.dialect.name == "postgresql":
         op.execute("DROP TRIGGER IF EXISTS audit_log_no_change ON audit_log; DROP FUNCTION IF EXISTS audit_log_append_only();")
-    Base.metadata.drop_all(bind=bind, tables=[Base.metadata.tables[t] for t in CORE_TABLES])
+    Base.metadata.drop_all(bind=bind, tables=_core_tables())
+    for old in RENAMED:  # after a downgrade past 0005 the table is back under its old name
+        op.execute(f"DROP TABLE IF EXISTS {old}")

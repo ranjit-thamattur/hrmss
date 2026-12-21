@@ -39,12 +39,12 @@ def client_fields(conf: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def bootstrap_client(db: Session, conf: dict[str, Any]) -> m.Client:
+def bootstrap_client(db: Session, conf: dict[str, Any]) -> m.Tenant:
     """Create or update the client from its YAML. Starting data is loaded only when the client is new."""
     vals = client_fields(conf)
-    row = db.scalar(select(m.Client).where(m.Client.code == vals["code"]))
+    row = db.scalar(select(m.Tenant).where(m.Tenant.code == vals["code"]))
     if row is None:
-        row = m.Client(**vals)
+        row = m.Tenant(**vals)
         db.add(row)
         db.flush()
         ctx = system_ctx(db, row.id, "client-yaml")
@@ -62,7 +62,7 @@ def bootstrap_client(db: Session, conf: dict[str, Any]) -> m.Client:
     return row
 
 
-def load_starting_data(db: Session, client: m.Client, conf: dict[str, Any]) -> None:
+def load_starting_data(db: Session, client: m.Tenant, conf: dict[str, Any]) -> None:
     ctx = system_ctx(db, client.id, "client-yaml")
     from .masters import pack_states
 

@@ -216,7 +216,7 @@ setup_items.append(folder("Special reads", [
         ev=expect(200, "pm.test('has holidays', () => pm.expect(pm.response.json().holidays.length).to.be.above(0));")),
     req("Next employee number (preview)", "GET", "/api/setup/number-series/{{number-series_rid}}/preview"),
     req("Policies for an entity", "GET", "/api/setup/policies/resolve", query={"legal_entity_rid": "{{le_hvr}}"}),
-    req("This client (from client.yaml)", "GET", "/api/setup/client", ev=expect(200, "pm.test('HV', () => pm.expect(pm.response.json().code).to.eql('HV'));")),
+    req("This tenant (from client.yaml)", "GET", "/api/setup/tenant", ev=expect(200, "pm.test('HV', () => pm.expect(pm.response.json().code).to.eql('HV'));")),
     req("Entity-location link: end it", "POST", "/api/setup/entity-locations/{{entity-locations_rid}}/end", {"end_date": "{{future}}",
                                                                                                               "change_reason": "Postman: end link"}),
 ]))

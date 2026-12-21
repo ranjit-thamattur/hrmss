@@ -33,9 +33,9 @@ def _wait_until_ready(seconds: int = 120) -> None:
     code = str(get_settings().client.get("client", {}).get("code", "")).upper()
     for i in range(seconds // 3):
         try:
-            if inspect(engine).has_table("clients"):
+            if inspect(engine).has_table("tenants"):
                 with SessionLocal() as db:
-                    if db.scalar(select(m.Client.id).where(m.Client.code == code)) is not None:
+                    if db.scalar(select(m.Tenant.id).where(m.Tenant.code == code)) is not None:
                         return
         except Exception:  # noqa: BLE001 - database still starting
             pass
@@ -45,9 +45,9 @@ def _wait_until_ready(seconds: int = 120) -> None:
     sys.exit("The database is still not set up. Check the API logs: docker compose -p <project> logs api")
 
 
-def _client(db) -> m.Client:  # noqa: ANN001
+def _client(db) -> m.Tenant:  # noqa: ANN001
     code = str(get_settings().client.get("client", {}).get("code", "")).upper()
-    c = db.scalar(select(m.Client).where(m.Client.code == code))
+    c = db.scalar(select(m.Tenant).where(m.Tenant.code == code))
     if c is None:
         sys.exit(f"Client {code or '?'} is not in this database yet. Start the API once (it runs app.startup) or run python -m app.startup.")
     return c

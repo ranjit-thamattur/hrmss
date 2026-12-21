@@ -68,7 +68,7 @@ HELP = {
 }
 
 
-def template(client: m.Client | None) -> bytes:
+def template(client: m.Tenant | None) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
 

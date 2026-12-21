@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "services" / "hrms-core" / "backend"))
 from app.core.specs import SPECS, SPECS_LIST  # noqa: E402
 
 # Jira story for each entity of the 18-Nov design (Stages 1-3). 1 Client and 16 User and role are not catalogue entries:
-# the client comes from client.yaml (GET /api/setup/client) and logins have their own API (/api/users).
+# the tenant comes from client.yaml (GET /api/setup/tenant; table tenants, renamed from clients in PEAKHRMS-244) and logins have their own API (/api/users).
 JIRA = {1: 136, 2: 137, 5: 138, 6: 139, 7: 140, 8: 141, 9: 147, 10: 148, 11: 149, 12: 150, 3: 151, 14: 152, 28: 153, 30: 154,
         18: 155, 13: 156, 19: 157, 20: 158, 21: 159, 4: 160, 15: 161, 16: 162, 17: 163, 22: 164, 31: 165, 26: 166, 27: 167, 29: 168}
 
@@ -26,7 +26,7 @@ def main() -> None:
            "Every entity is versioned: `rid` (stable id), `valid_from` / `valid_to`, `is_active`, `created_by`, `created_at`, "
            "`change_reason`, `client_id` (from the login). Records are deactivated, never deleted.", "",
            "| # | Entity | API | Stage | Code field | Jira |", "|---|---|---|---|---|---|",
-           "| 1 | Client | `GET /api/setup/client` (created and updated from `client.yaml`, not by API) | 1 | code | PEAKHRMS-136 |"]
+           "| 1 | Tenant (table `tenants`, was `clients`) | `GET /api/setup/tenant` (created and updated from `client.yaml`, not by API; old path `/api/setup/client` kept one release) | 1 | code | PEAKHRMS-136, PEAKHRMS-244 |"]
     for s in SPECS_LIST:
         out.append(f"| {s.number} | {s.title} | `{s.path}` | {s.stage} | {s.code_field or '-'} | {("PEAKHRMS-" + str(JIRA[s.number])) if s.number in JIRA else "wizard phase 1"} |")
     out.append("| 16 | User and role | `/api/users` (one login per person; roles and scope; permissions are entity 27) | 3 | email | PEAKHRMS-162 |")

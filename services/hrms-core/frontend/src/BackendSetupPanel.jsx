@@ -89,7 +89,7 @@ export function BackendSetupPanel({ ui, snapshot, goLiveDate, live, onLive, setS
 
   const strip = <div className="ob-checklist"><div className={health ? 'pass' : 'block'}><span><Server size={16} /></span>
     <div><strong>{health === null ? 'Checking the HRMS server…' : health ? 'Connected to the HRMS server' : 'HRMS server not reachable'}</strong>
-      <p>{health ? `${health.app} ${health.version} · client ${health.client} · ${health.environment}` : health === false ? 'Start the backend (docker compose …) and reload this page.' : ''}</p></div>
+      <p>{health ? `${health.app} ${health.version} · tenant ${health.tenant ?? health.client} · ${health.environment}` : health === false ? 'Start the backend (docker compose …) and reload this page.' : ''}</p></div>
     <Pill tone={health ? 'green' : 'red'}>{health ? 'Live' : 'Offline'}</Pill></div></div>;
 
   if (!token) {

@@ -58,7 +58,7 @@ def add(body: OnboardIn, ctx: C) -> dict:
 @router.get("/import/template.xlsx", summary="Employee master template: one row per job, person_ref groups jobs of one person")
 def import_template(ctx: C) -> RawResponse:
     access.require(ctx, "persons", "import")
-    data = employee_import.template(ctx.db.get(m.Client, ctx.client_id))
+    data = employee_import.template(ctx.db.get(m.Tenant, ctx.client_id))
     return RawResponse(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                        headers={"Content-Disposition": 'attachment; filename="employee-master-template.xlsx"'})
 
