@@ -307,3 +307,79 @@ def test_load_returns_what_is_saved_and_every_value_survives(app_client, admin):
 
 def test_load_needs_sign_in(app_client):
     assert app_client.get("/api/setup/wizard").status_code == 401
+
+
+def _typed(prefix: str, etype=None, **person) -> dict:
+    """console_export with one employee carrying an employment type as the screens send it (PEAKHRMS-248)."""
+    d = console_export(prefix)
+    d["companySetup"]["employmentTypes"] = ["Permanent", "Contract"]
+    rec = d["companySetup"]["employeeImport"]["importedRecords"][0]
+    rec.update({"first_name": "Typed", "last_name": f"Person {prefix}", "date_of_birth": "1990-01-02", "phone": "9000000077", **person})
+    if etype is not None:
+        rec["employment_type_code"] = etype
+    return d
+
+
+def _job_type(c, admin, outlet_code: str):
+    cart = _codes(c, admin, "outlets", outlet_code)[0]
+    jobs = c.get("/api/hr/employment-assignments", params={"outlet_rid": cart["rid"]}, headers=admin).json()["items"]
+    assert len(jobs) == 1
+    rid = jobs[0]["employment_type_rid"]
+    if rid is None:
+        return None
+    return c.get(f"/api/hr/employment-types/{rid}", headers=admin).json()["code"]
+
+
+def test_peakhrms_248_employment_type_by_name_change_and_clear(app_client, admin):
+    c = app_client
+    r = c.post(URL, params={"dry_run": False}, json=_typed("ET", "Permanent"), headers=admin)  # older screens sent the name
+    assert r.status_code == 200, r.text
+    assert _job_type(c, admin, "ET-C") == "PERM"
+
+    r = c.post(URL, params={"dry_run": False}, json=_typed("ET", "CON"), headers=admin)  # changed in Step 9, saved again
+    assert r.status_code == 200, r.text
+    assert r.json()["updated"].get("employment-assignments") == 1 and "employees" not in r.json()["created"]
+    assert _job_type(c, admin, "ET-C") == "CON"
+
+    r = c.post(URL, params={"dry_run": False}, json=_typed("ET"), headers=admin)  # cleared: the screens omit the field
+    assert r.status_code == 200, r.text
+    assert _job_type(c, admin, "ET-C") is None
+
+    r = c.post(URL, params={"dry_run": False}, json=_typed("ET", "Unspecified"), headers=admin)  # already none: nothing changes
+    assert r.status_code == 200 and "employment-assignments" not in r.json()["updated"]
+
+    r = c.post(URL, params={"dry_run": True}, json=_typed("ET", "NOPE"), headers=admin)
+    assert any("employment_type_code: 'NOPE'" in e["message"] for e in r.json()["errors"])
+
+
+def test_peakhrms_249_date_of_birth_in_the_future_is_refused(app_client, admin):
+    c = app_client
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    r = c.post(URL, params={"dry_run": True}, json=_typed("FD", date_of_birth=tomorrow, last_name="Future"), headers=admin)
+    assert any(e["step"] == "Employees" and "in the future" in e["message"] for e in r.json()["errors"]), r.json()["errors"]
+    r = c.post("/api/setup/persons", json={"first_name": "Future", "last_name": "Born", "date_of_birth": tomorrow, "valid_from": START},
+               headers=admin)
+    assert r.status_code == 422 and "in the future" in r.text
+    r = c.post("/api/setup/persons", json={"first_name": "Very", "last_name": "Old", "date_of_birth": "1850-01-01", "valid_from": START},
+               headers=admin)
+    assert r.status_code == 422 and "before 1900" in r.text
+
+
+def test_peakhrms_248_employee_who_joined_before_the_setup_was_saved(app_client, admin):
+    """First save without employees (setup starts today); a later save adds someone who joined 60 days ago.
+    Before go-live the setup records move back to that joining date, so the job can point at the type, outlet and department."""
+    c = app_client
+    d = _typed("PB", "PERM", last_name="Probe", phone="9000000088", date_of_birth="1991-03-04")
+    employees = d["companySetup"]["employeeImport"]
+    d["companySetup"]["employeeImport"] = {"importedRecords": []}
+    r = c.post(URL, params={"dry_run": False}, json=d, headers=admin)
+    assert r.status_code == 200, r.text
+    d["companySetup"]["employeeImport"] = employees
+    r = c.post(URL, params={"dry_run": False}, json=d, headers=admin)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["created"]["employees"] == 1 and out["errors"] == []
+    assert any(f"starts on {START}" in n for n in out["notes"])
+    assert _job_type(c, admin, "PB-C") == "PERM"
+    assert _codes(c, admin, "departments", "PBFO")[0]["valid_from"] == START
+

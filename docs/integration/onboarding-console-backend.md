@@ -85,3 +85,10 @@ and people's names. Confirm they are made up, or replace them with blanks / `.ex
 - `postman/Company-Setup.postman_collection.json` + `postman/company-setup-local.postman_environment.json` (synthetic). Runbook: `docs/demo/COMPANY-SETUP-DEMO.md`.
 - On a laptop there is no Cognito sign-in page, so create a local admin once: `python -m app.admin local-admin <email>` (laptop only; refused in QA/production).
 - Client files (Hotel Vivek JSON, its collection) stay **out of this public repo**.
+
+## 7. Employment types on employees (PEAKHRMS-248, 21-Dec)
+
+- `employment_type_code` takes the Step 5 **code** (PERM, CON, ...). A **name** ("Permanent") is accepted too and turned into its code; `Unspecified`, blank or a missing field means no type.
+- Saving again changes or clears the type of an employee who is already saved: the current job gets a new version from today (same day: corrected in place). An unknown code is an error on that employee.
+- An employee who joined **before** the setup was first saved (for example, setup saved today, employee joined 1-Oct): while the setup is **not live**, every setup record (companies, sites, outlets, departments and their links, designations, grades, employment types, shifts, weekly offs, number series) now starts on the earliest joining date in that save, so the job can point at them. Only the first version's start date moves; one audit entry lists the records. The answer's `notes` says so. After go-live this never happens: an earlier start needs an approved backdated change.
+- PEAKHRMS-249: a date of birth in the future, or before 1900, is refused (wizard, import and `POST /api/setup/persons`).

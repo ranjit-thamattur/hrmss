@@ -95,6 +95,13 @@ def _ordered(items: list[dict], key: str) -> tuple[list[dict], list[tuple[dict, 
     return out, problems
 
 
+def _safe_day(text: Any) -> Optional[date]:
+    try:
+        return _day(text)
+    except ValueError:
+        return None
+
+
 def _day(text: Any) -> Optional[date]:
     """A date from the wizard: 2027-01-26, 26 Jan 2027, 26-01-2027 or 26/01/2027."""
     if _blank(text):
@@ -146,6 +153,7 @@ class _Run:
         self.ctx, self.start = ctx, start
         self.errors: list[dict] = []
         self.skipped: list[dict] = []
+        self.notes: list[str] = []
         self.created: dict[str, int] = {}
         self.existing: dict[str, int] = {}   # saved earlier and unchanged
         self.updated: dict[str, int] = {}    # saved earlier, changed now (new version from today)
@@ -255,18 +263,111 @@ class _NothingNew(Exception):
     pass
 
 
-def _person_saved(ctx: Ctx, row: dict) -> bool:
-    """An employee from the wizard that an earlier submit already saved (same name and the same phone or email)."""
+def _person_saved(ctx: Ctx, row: dict) -> Optional[int]:
+    """The rid of an employee from the wizard that an earlier submit already saved (same name and the same phone or email)."""
     first, last = str(row.get("first_name") or "").strip().lower(), str(row.get("last_name") or "").strip().lower()
     phone, email = str(row.get("phone") or "").strip(), str(row.get("email") or "").strip().lower()
     if not first or not (phone or email):
-        return False
+        return None
     p = m.Person
     q = select(p.rid).where(p.client_id == ctx.client_id, p.is_active.is_(True), func.lower(p.first_name) == first,
                             func.lower(func.coalesce(p.last_name, "")) == last)
     q = q.where((p.phone == phone) | (func.lower(p.email) == email)) if phone and email else (
         q.where(p.phone == phone) if phone else q.where(func.lower(p.email) == email))
-    return ctx.db.scalar(q.limit(1)) is not None
+    return ctx.db.scalar(q.limit(1))
+
+
+def _type_codes(ctx: Ctx, cs: dict) -> dict[str, str]:
+    """PEAKHRMS-248: employment type name or code (lower case) -> code, from this file's Step 5 and the saved types.
+    Older screens sent the name ("Permanent"); the server stores the code (PERM)."""
+    out: dict[str, str] = {}
+    et = m.EmploymentType
+    for code, name in ctx.db.execute(select(et.code, et.name).where(et.client_id == ctx.client_id, et.valid_to.is_(None))):
+        out[str(code).lower()] = code
+        if name:
+            out[str(name).strip().lower()] = code
+    for t in cs.get("employmentTypes") or []:
+        name = t if isinstance(t, str) else (t or {}).get("name", "")
+        code = (t.get("code") if isinstance(t, dict) else None) or EMPLOYMENT.get(str(name).lower(), _code(str(name), 4))
+        out[str(code).lower()] = str(code)
+        out[str(name).strip().lower()] = str(code)
+    return out
+
+
+def _employment_type_again(ctx: Ctx, run: "_Run", person_rid: int, row: dict, label: str) -> None:
+    """PEAKHRMS-248: an employee saved earlier whose employment type was changed or cleared in the screens.
+    The current job gets the new type (or none) as a new version from today, like any other save-again change."""
+    ea = m.EmploymentAssignment
+    q = select(ea).where(ea.client_id == ctx.client_id, ea.person_rid == person_rid, ea.is_active.is_(True), current(ea, ctx.today))
+    jobs = list(ctx.db.scalars(q.order_by(ea.is_primary.desc(), ea.rid)))
+    ent_code = str(row.get("legal_entity_code") or "").strip().upper()
+    if ent_code and len(jobs) > 1:
+        le = m.LegalEntity
+        ent = ctx.db.scalar(select(le.rid).where(le.client_id == ctx.client_id, func.upper(le.code) == ent_code, current(le, ctx.today)))
+        jobs = [j for j in jobs if j.legal_entity_rid == ent] or jobs
+    if not jobs:
+        return
+    job = jobs[0]
+    code = _text_or_none(row.get("employment_type_code"))
+    want = None
+    if code is not None:
+        et = m.EmploymentType
+        want = ctx.db.scalar(select(et.rid).where(et.client_id == ctx.client_id, func.upper(et.code) == code.upper(),
+                                                  et.is_active.is_(True), current(et, ctx.today)))
+        if want is None:
+            run.errors.append({"step": "Employees", "item": label,
+                               "message": f"employment_type_code: '{code}' is not an active employment type (add it in Step 5)"})
+            return
+    if job.employment_type_rid == want:
+        return
+    try:
+        _row, pending = engine.change(ctx, SPECS["employment-assignments"], job.rid, {"employment_type_rid": want}, None,
+                                      "Company setup wizard: employment type " + ("cleared" if want is None else f"set to {code.upper()}"))
+    except HTTPException as e:
+        run.errors.append({"step": "Employees", "item": label, "message": str(e.detail)})
+        return
+    if pending is not None:
+        run.skip("Employees", label, "employment type change waits for approval")
+    else:
+        run._count(run.updated, "employment-assignments")
+
+
+# Setup records a new employee's job points at (directly or through a link): their start moves back to cover the
+# employee's joining date, while the setup is not live yet (PEAKHRMS-248 handoff: an employee who joined before the
+# employment type, department or outlet was first saved). After go-live, a backdated start goes through approval instead.
+SETUP_START_KEYS = ("legal-entities", "locations", "entity-locations", "outlets", "departments", "department-entities",
+                    "designations", "grades", "employment-types", "shifts", "weekly-offs", "number-series")
+
+
+def _live(ctx: Ctx) -> bool:
+    g = m.SetupGoLive
+    return ctx.db.scalar(select(g.id).where(g.client_id == ctx.client_id, g.status == "approved").limit(1)) is not None
+
+
+def _move_setup_back(ctx: Ctx, day: date) -> dict[str, int]:
+    """Before go-live: every setup record whose first version starts after `day` now starts on `day`. Only the first
+    version's start changes (no other value, no later version), and one audit entry lists what moved."""
+    if _live(ctx):
+        return {}
+    moved: dict[str, list[int]] = {}
+    for key in SETUP_START_KEYS:
+        model = getattr(m, SPECS[key].model)
+        firsts = ctx.db.execute(select(model.rid, func.min(model.valid_from)).where(model.client_id == ctx.client_id)
+                                .group_by(model.rid).having(func.min(model.valid_from) > day)).all()
+        for rid, first in firsts:
+            row = ctx.db.scalar(select(model).where(model.client_id == ctx.client_id, model.rid == rid, model.valid_from == first))
+            row.valid_from = day
+            moved.setdefault(key, []).append(rid)
+    if moved:
+        ctx.db.flush()
+        record(ctx, "change", "setup-wizard", None, None, {"start_moved_back_to": day.isoformat(), "records": moved},
+               "Company setup wizard: setup starts on the earliest joining date (before go-live)")
+    return {k: len(v) for k, v in moved.items()}
+
+
+def _text_or_none(v: Any) -> Optional[str]:
+    t = str(v).strip() if v is not None else ""
+    return None if t in ("", "—") or t.lower() == "unspecified" else t
 
 
 def _branding(ctx: Ctx, group: dict, run: _Run) -> None:
@@ -574,6 +675,7 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
     records = _employee_records(cs)
     if records:
         outlet_codes = {str(o.get("code")).upper() for o in outlets}
+        type_codes = _type_codes(ctx, cs)
         rows_in: list[dict] = []
         dropped: set[str] = set()
         for r in records:
@@ -586,10 +688,22 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
                     row[col] = v
                 elif not _blank(v) and not str(k).startswith("_"):
                     dropped.add(k)
-            if _person_saved(ctx, row):
+            if "employment_type_code" in row:  # PEAKHRMS-248: a name ("Permanent") becomes its code (PERM); Unspecified = none
+                t = _text_or_none(row["employment_type_code"])
+                row["employment_type_code"] = type_codes.get(t.lower(), t) if t else None
+            saved_rid = _person_saved(ctx, row)
+            if saved_rid:
                 run.existing["employees"] = run.existing.get("employees", 0) + 1
+                label = f"{row.get('first_name', '')} {row.get('last_name', '')}".strip()
+                _employment_type_again(ctx, run, saved_rid, row, label)
                 continue
             rows_in.append(row)
+        joins = [d for d in (_safe_day(r.get("joining_date")) for r in rows_in) if d]
+        if joins:
+            moved = _move_setup_back(ctx, min(joins))
+            if moved:
+                run.notes.append(f"Setup now starts on {min(joins).isoformat()}, the earliest joining date in this save "
+                                 f"({sum(moved.values())} record(s) moved back; allowed before go-live).")
         headers = sorted({k for r in rows_in for k in r})
         try:
             if not rows_in:
@@ -642,4 +756,4 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
         message += f" {not_saved} item(s) not saved: see the list."
     return {"dry_run": dry_run, "saved": saved, "message": message, "effective_from": start, "created": run.created,
             "updated": run.updated, "already_saved": run.existing, "not_saved": not_saved, "errors": run.errors,
-            "left_for_client": run.skipped, "review": review}
+            "left_for_client": run.skipped, "notes": run.notes, "review": review}
