@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { employeePersonalIssues, normaliseBirthDate, PERSONAL_FIELDS, updateEmployeePersonalDetails } from '../src/employeePersonalDetails.js';
+import { birthDateProblem, employeePersonalIssues, localToday, normaliseBirthDate, PERSONAL_FIELDS, updateEmployeePersonalDetails } from '../src/employeePersonalDetails.js';
 import { addEmployeeRecords } from '../src/employeeOnboarding.js';
 import { serializeCsvRecords, validateEmployeeCsv } from '../src/tenantImport.js';
 import { createSetupExport } from '../src/tenantSetupExport.js';
@@ -28,6 +28,31 @@ test('DOB accepts ISO and DD-MM-YYYY, normalises unambiguously and rejects calen
   for (const date of ['1994-02-29', '31-04-1994', '03/21/1994', '1994-13-01', '1994-3-21', 'not a date']) {
     assert.equal(normaliseBirthDate(date), '', date);
     assert.ok(employeePersonalIssues({ ...asha(), date_of_birth: date }).some(issue => issue.column === 'date_of_birth'));
+  }
+});
+
+test('PEAKHRMS-249 accepts 1 January 1900 through today inclusive, using the local calendar', () => {
+  const today = localToday(new Date(2026, 11, 24, 0, 5));
+  assert.equal(today, '2026-12-24');
+  for (const date of ['1900-01-01', '24-12-2026', '2026-12-24']) assert.equal(birthDateProblem(date, today), '');
+  assert.match(birthDateProblem('2026-12-25', today), /future/);
+  assert.match(birthDateProblem('31-12-1899', today), /1900/);
+});
+
+test('PEAKHRMS-249 rejects out-of-range DOBs on add, CSV and edit without changing saved details', () => {
+  const saved = addEmployeeRecords(setup(), [asha()]);
+  const employee = saved.employeeImport.importedRecords[0];
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const iso = localToday(tomorrow);
+  for (const [dob, message] of [[iso, /future/], [iso.split('-').reverse().join('-'), /future/], ['1899-12-31', /1900/]]) {
+    const row = { ...asha(), date_of_birth: dob };
+    assert.throws(() => addEmployeeRecords(setup(), [row]), message);
+    const csv = validateEmployeeCsv(serializeCsvRecords([row]), setup());
+    assert.equal(csv.ready, 0);
+    assert.match(csv.issues.find(issue => issue.column === 'date_of_birth').problem, message);
+    assert.throws(() => updateEmployeePersonalDetails(saved, employee.employee_number, row), message);
+    assert.equal(saved.employeeImport.importedRecords[0].date_of_birth, asha().date_of_birth);
   }
 });
 

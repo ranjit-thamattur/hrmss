@@ -1,7 +1,16 @@
 import { canManagePeople } from '../../tenantAccess.js';
 export const FORMAT = 'peak-hrms.attendance-leave-preview';
 export const SCHEMA_VERSION = 1;
-export const ATTENDANCE_STATUSES = ['Present', 'Absent', 'On leave', 'Weekly off', 'Holiday'];
+export const BIOMETRIC_CODES = {
+  A: { status: 'Non-working day' },
+  L: { status: 'Employment ended' },
+  H: { status: 'Half day' },
+  N: { status: 'Not yet employed' },
+  J: { status: 'Present', review: 'Worked before biometric registration' },
+  X: { status: 'Present', review: 'Missing biometric record' },
+};
+export const ATTENDANCE_STATUSES = [...new Set(['Present', 'Absent', 'On leave', 'Weekly off', 'Holiday', ...Object.values(BIOMETRIC_CODES).map(mark => mark.status)])];
+const worked = status => status === 'Present' || status === 'Half day';
 export const REQUEST_STATUSES = ['Pending', 'Approved', 'Rejected', 'Withdrawn'];
 export const APPROVER_ROLES = ['head', 'hr', 'gm'];
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -401,7 +410,9 @@ export function attendanceIssues(state, people, date) {
     const leave = state.requests.find(r => r.employee === row.employee && r.status === 'Approved' && r.chargeableDates.includes(row.date));
     const issues = [];
     if (!person || person.status === 'Exited') issues.push('Employee record needs review');
-    if (leave && row.status === 'Present') issues.push('Present during approved leave');
+    if (leave && worked(row.status)) issues.push('Present during approved leave');
+    const review = BIOMETRIC_CODES[row.biometricCode]?.review;
+    if (review && row.source === 'Excel import') issues.push(row.biometricCode + ' · ' + review);
     if (row.checkIn && row.checkOut && row.checkOut <= row.checkIn) issues.push('Invalid attendance time sequence');
     return issues.map(message => ({ ...row, issue: message }));
   });
@@ -413,12 +424,13 @@ export function correctAttendance(state, rowId, values, reason, actor) {
   if (!reason.trim()) throw new Error('Enter a correction reason.');
   if (!ATTENDANCE_STATUSES.includes(values.status)) throw new Error('Choose a supported attendance status.');
   const checkIn = values.checkIn || '', checkOut = values.checkOut || '';
-  if ((!!checkIn !== !!checkOut) || (checkIn && (!validDateTime(checkIn) || !validDateTime(checkOut) || checkOut <= checkIn))) throw new Error('Enter both valid times in order, or leave both blank.');
-  if (checkIn && checkIn.slice(0, 10) !== current.date) throw new Error('Check-in must belong to the attendance date.');
-  if (checkIn && durationHours(checkIn, checkOut) > 24) throw new Error('Attendance duration cannot exceed 24 hours.');
-  if (values.status !== 'Present' && (checkIn || checkOut)) throw new Error('Only Present records can contain working times.');
-  const row = { ...current, status: values.status, checkIn, checkOut, hours: checkIn ? durationHours(checkIn, checkOut) : null, remarks: String(values.remarks || ''), source: 'HR correction',
-    corrections: [...(current.corrections || []), { before: { status: current.status, checkIn: current.checkIn, checkOut: current.checkOut, hours: current.hours, remarks: current.remarks }, reason: reason.trim(), actor: actor.name, at: new Date().toISOString() }] };
+  const keepMark = current.biometricCode && current.status === values.status && checkIn === current.checkIn && checkOut === current.checkOut;
+  const problem = punchProblem(values.status, current.date, checkIn, checkOut, keepMark ? current.biometricCode : undefined);
+  if (problem) throw new Error(problem);
+  const hours = checkIn && checkOut ? durationHours(checkIn, checkOut) : null;
+  const row = { ...current, status: values.status, checkIn, checkOut, hours, remarks: String(values.remarks || ''), source: 'HR correction',
+    corrections: [...(current.corrections || []), { before: attendanceSnapshot(current), reason: reason.trim(), actor: actor.name, at: new Date().toISOString() }] };
+  if (!keepMark) delete row.biometricCode;
   return { state: revision(state, actor, 'Attendance corrected', { attendance: state.attendance.map(r => r.id === rowId ? row : r) }, rowId), row };
 }
 export function validDateTime(value) {
@@ -429,6 +441,21 @@ export function durationHours(from, to) {
   // Wall-clock elapsed hours, not paid/OT hours. No shift/break/payroll assumptions.
   return rounded((Date.parse(to + ':00Z') - Date.parse(from + ':00Z')) / 3600000);
 }
+function punchProblem(status, date, checkIn, checkOut, code) {
+  if (!checkIn && !checkOut) return '';
+  if (!worked(status)) return code ? code + ' conflicts with a recorded punch' : 'Only Present or Half day records can contain working times.';
+  if (!checkIn || !checkOut) {
+    // Preserve one actual punch only when the other cell was a recognised working mark.
+    const punch = checkIn || checkOut;
+    if (BIOMETRIC_CODES[code]?.status === status && validDateTime(punch) && punch.slice(0, 10) === date) return '';
+    return 'Enter both valid times in order, or leave both blank.';
+  }
+  if (!validDateTime(checkIn) || !validDateTime(checkOut) || checkOut <= checkIn) return 'Enter both valid times in order, or leave both blank.';
+  if (checkIn.slice(0, 10) !== date) return 'Check-in must belong to the attendance date.';
+  if (durationHours(checkIn, checkOut) > 24) return 'Attendance duration cannot exceed 24 hours.';
+  return '';
+}
+
 export function validateAttendanceRows(input, people, from, to = from) {
   const seen = new Set();
   return input.map((raw, index) => {
@@ -436,24 +463,32 @@ export function validateAttendanceRows(input, people, from, to = from) {
     const employee = people.find(p => p.code === employeeCode && !['Exited', 'Inactive', 'Deactivated'].includes(p.status));
     const date = String(raw.date || '').trim();
     const status = String(raw.status || '').trim();
+    const mark = BIOMETRIC_CODES[raw.biometricCode];
     const checkIn = String(raw.checkIn || '').trim().replace(' ', 'T');
     const checkOut = String(raw.checkOut || '').trim().replace(' ', 'T');
     const key = employeeCode + '|' + date;
     const issues = [];
     if (!employee) issues.push('Unknown or inactive employee code');
     if (!validDate(date) || date < from || date > to) issues.push('Attendance date must match the selected date' + (from === to ? ' (' + from + ')' : ' range (' + from + ' to ' + to + ')'));
-    if (validDate(employee?.joined) && date < employee.joined) issues.push('Attendance is before the joining date');
-    if (!ATTENDANCE_STATUSES.includes(status)) issues.push('Unsupported attendance status');
+    if (validDate(employee?.joined)) {
+      if (status === 'Not yet employed') {
+        if (date >= employee.joined) issues.push('N conflicts with the recorded joining date');
+      } else if (date < employee.joined) issues.push('Attendance is before the joining date');
+    }
+    if (!raw.review && !ATTENDANCE_STATUSES.includes(status)) issues.push('Unsupported attendance status');
     if (seen.has(key)) issues.push('Duplicate employee/date in this file');
     seen.add(key);
-    if (!!checkIn !== !!checkOut) issues.push('Supply both working times or leave both blank');
-    if (checkIn && (!validDateTime(checkIn) || !validDateTime(checkOut) || checkIn.slice(0, 10) !== date || checkOut <= checkIn || durationHours(checkIn, checkOut) > 24)) issues.push('Invalid times; use YYYY-MM-DD HH:mm, ordered within 24 hours');
-    if (status !== 'Present' && (checkIn || checkOut)) issues.push('Only Present rows can contain working times');
+    const problem = raw.review || punchProblem(status, date, checkIn, checkOut, raw.biometricCode);
+    if (problem) issues.push(problem);
     return { rowNumber: raw.rowNumber || index + 2, employee: employee?.id || '', employeeCode, entity: employee?.entity || '', date, status,
-      checkIn, checkOut, hours: checkIn && !issues.length ? durationHours(checkIn, checkOut) : null, remarks: String(raw.remarks || '').trim().slice(0, 1000), issues };
+      ...(mark && { biometricCode: raw.biometricCode }),
+      checkIn, checkOut, hours: checkIn && checkOut && !issues.length ? durationHours(checkIn, checkOut) : null, remarks: String(raw.remarks || '').trim().slice(0, 1000), issues };
   });
 }
-export const attendanceFields = ['status', 'checkIn', 'checkOut', 'remarks'];
+export const attendanceFields = ['status', 'biometricCode', 'checkIn', 'checkOut', 'remarks'];
+function attendanceSnapshot(row) {
+  return { status: row.status, biometricCode: row.biometricCode, checkIn: row.checkIn, checkOut: row.checkOut, hours: row.hours, remarks: row.remarks };
+}
 export function attendanceChange(saved, incoming) {
   const fields = attendanceFields.filter(field => (saved[field] || '') !== (incoming[field] || ''));
   if (!fields.length) return null;
@@ -490,7 +525,7 @@ export function importAttendance(state, rows, confirmations, actor, fileName, fr
       }
     }
     const row = { ...values, id: previous?.id || id(), source: 'Excel import', importId: batch.id,
-      corrections: previous ? [...(previous.corrections || []), { before: { status: previous.status, checkIn: previous.checkIn, checkOut: previous.checkOut, hours: previous.hours, remarks: previous.remarks }, reason: 'Explicit replacement during Excel import', actor: actor.name, at: batch.importedAt }] : [] };
+      corrections: previous ? [...(previous.corrections || []), { before: attendanceSnapshot(previous), reason: 'Explicit replacement during Excel import', actor: actor.name, at: batch.importedAt }] : [] };
     if (previous) { next[index] = row; batch.replaced++; } else { indexByKey.set(key, next.length); next.push(row); batch.inserted++; }
     changed.push(row);
   }

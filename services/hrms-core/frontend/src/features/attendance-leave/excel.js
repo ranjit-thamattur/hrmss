@@ -1,4 +1,4 @@
-import { ATTENDANCE_STATUSES, validDate, validateAttendanceRows } from './model.js';
+import { ATTENDANCE_STATUSES, BIOMETRIC_CODES, validDate, validateAttendanceRows } from './model.js';
 export const COLUMNS = ['Employee Code', 'Attendance Date', 'Check-in Date & Time', 'Check-out Date & Time', 'Status', 'Remarks'];
 export const MAX_IMPORT_ROWS = 5000;
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
@@ -71,6 +71,25 @@ function biometricTime(cell) {
   return match && Number(match[1]) < 24 ? match[1].padStart(2, '0') + ':' + match[2] : '';
 }
 
+function biometricMark(cell) {
+  if (cell.value && typeof cell.value === 'object') return 'unsupported cell';
+  return cell.text.trim().toUpperCase();
+}
+
+function biometricPair(entry, exit) {
+  const start = biometricTime(entry), end = biometricTime(exit);
+  if (start && end && end > start) return { status: 'Present', start, end };
+  const inMark = start ? '' : biometricMark(entry);
+  const outMark = end ? '' : biometricMark(exit);
+  const code = inMark || outMark;
+  // Repeated marks (X/X) mean one record. Different marks need a decision.
+  if (Object.hasOwn(BIOMETRIC_CODES, code) && (!outMark || outMark === code)) {
+    return { status: BIOMETRIC_CODES[code].status, biometricCode: code, start, end };
+  }
+  // A clock time alone cannot establish the checkout date for an overnight shift.
+  return { start, end, status: '', review: 'Review IN/OUT: ' + (start || inMark || 'blank') + ' / ' + (end || outMark || 'blank') };
+}
+
 function biometricRows(book, people, from, to) {
   const raw = [];
   const counts = new Map();
@@ -98,13 +117,9 @@ function biometricRows(book, people, from, to) {
       for (const { date, index } of columns) {
         const entry = row.getCell(index), exit = row.getCell(index + 1);
         if (!entry.text.trim() && !exit.text.trim()) continue;
-        const start = biometricTime(entry), end = biometricTime(exit);
-        const markers = [entry, exit].map(cell => cell.value && typeof cell.value === 'object' && !(cell.value instanceof Date) ? 'unsupported cell' : cell.text.trim());
-        const complete = start && end && end > start;
-        raw.push({ employeeCode, date, rowNumber: row.number, sheetName: sheet.name,
-          status: complete ? 'Present' : '',
-          checkIn: start ? date + 'T' + start : '', checkOut: end ? date + 'T' + end : '',
-          remarks: '', review: complete ? '' : 'Review IN/OUT: ' + (start || markers[0] || 'blank') + ' / ' + (end || markers[1] || 'blank') });
+        const { start, end, ...result } = biometricPair(entry, exit);
+        raw.push({ employeeCode, date, rowNumber: row.number, sheetName: sheet.name, ...result,
+          checkIn: start ? date + 'T' + start : '', checkOut: end ? date + 'T' + end : '' });
         if (raw.length > MAX_IMPORT_ROWS) throw new Error('Import at most 5000 employee/date records at once. Select a shorter date range.');
         const key = employeeCode + '|' + date;
         counts.set(key, (counts.get(key) || 0) + 1);
@@ -123,7 +138,6 @@ function biometricRows(book, people, from, to) {
   if (!raw.length) throw new Error('There are no recorded punches or status markers for the selected dates.');
   return validateAttendanceRows(raw, people, from, to).map((row, index) => {
     const source = raw[index];
-    if (source.review) row.issues.push(source.review);
     if (counts.get(row.employeeCode + '|' + row.date) > 1 && !row.issues.includes('Duplicate employee/date in this file')) row.issues.push('Duplicate employee/date in this file');
     return { ...row, sheetName: source.sheetName };
   });

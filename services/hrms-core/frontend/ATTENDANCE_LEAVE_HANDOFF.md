@@ -45,7 +45,7 @@ For example, five valid dates with two existing records can produce one changed 
 
 - Run `npm --prefix services/hrms-core/frontend test` and `npm --prefix services/hrms-core/frontend run build`. At this checkpoint all **123 tenant tests passed** and Vite built successfully, with its existing ExcelJS chunk-size warning. Isolated browser checks exercised Add employee, editing existing employee types, HR identity, read-only policy approval and both personal leave flows using the approved v2/v3 exports.
 - Storage and exports are frontend previews. Server authentication, authoritative role checks, attendance/leave persistence, and device sync are integration work. The later sections describe the records and the separate company-setup API.
-- **Pending with Gerald via Priyanka:** confirm letter marks in the biometric export and the attendance date for overnight IN/OUT pairs. Until confirmed, ambiguous rows are flagged for HR review. HR can skip flagged rows and import valid ones.
+- Gerald confirmed six biometric marks. See the [code table and HR review steps](README.md#biometric-codes-and-hr-review). Time-only overnight pairs still await his confirmation and stay blocked.
 
 ## 2026-12-14 — Aryu setup load/save integration
 
@@ -87,13 +87,14 @@ The missed-punch concept is removed from active attendance statuses, cards, requ
 
 Open **Import attendance**. **Single day** uses the register date. **Date range** accepts an inclusive start and end date up to today in the workspace timezone. Select the original biometric export once. The supplied .xls uses OOXML internally and has monthly date columns with paired IN/OUT cells. The reader discovers each matching worksheet by its SNo and E. Code headers. The name-only summary sheet has no directory keys and is excluded.
 
-The workbook stays local. E. Code must match an active employee code in scope exactly. Complete increasing time pairs become Present. Both blanks are ignored. Letter markers, incomplete pairs, overnight ambiguity, and duplicate employee codes on the same day require review. HR can explicitly save only valid rows. Confirm the vendor legend before implementing status or shift-specific mappings. Legacy six-column Attendance workbooks are also accepted. Range imports group validated employee/date records in one local batch and JSON download. `batch.dateFrom` and `batch.dateTo` describe the selected period, and `batch.dates` lists the submitted dates. Single-day imports use `batch.date`. Missing days create no rows.
+The workbook stays local. E. Code must match an active employee code in scope exactly. Complete increasing time pairs become Present. Both blanks are ignored. Legacy six-column Attendance workbooks are also accepted. Range imports group validated employee/date records in one local batch and JSON download. `batch.dateFrom` and `batch.dateTo` describe the selected period, and `batch.dates` lists the submitted dates. Single-day imports use `batch.date`. Missing days create no rows.
+
+For PEAKHRMS-238, each marked record carries an optional `biometricCode` (A, L, H, N, J or X), a readable `status` and `hours: null`. H, J and X retain any real single punch. J and X use Present with separate code-based review alerts. Use the code when comparing records, even if the status is unchanged. A correction that changes the status or punches retains the original mark in `corrections[].before.biometricCode`. No employee or pay data is changed.
 
 - Limit: 5 MB / 5000 records. The preview displays the first 100 rows but validates all rows.
 - Text, native Excel date cells and numeric Excel date serials are normalised. Formula, hyperlink and rich-text cell objects are rejected; plain values are required.
-- Blocking checks: unknown/inactive code, invalid or mismatched attendance date, joining-date conflict, unsupported status, duplicate employee/date in the file, one-sided working-time pair, invalid/inverted times, or elapsed duration over 24 hours.
-- Both time values may be blank, including for Present. This creates a status-only record; no attendance exception is invented.
-- Only Present may contain working times. Wall-clock elapsed hours are calculated without break deduction, DST offset conversion, overtime, payroll or pay assumptions.
+- Blocking checks include unknown or inactive employees, mismatched dates, joining-date conflicts, duplicate employee/date pairs, unsupported marks, contradictory punches, incomplete unmarked pairs, inverted times and durations over 24 hours. N is allowed before joining and blocked on or after a known joining date.
+- Both times can be blank for a status-only record. Only Present and Half day may contain working times. Elapsed hours require a complete pair. No payroll or standard half-day duration is inferred.
 - Missing employees are not automatically marked absent. On leave in an import does not create a leave application.
 - Identical rows are skipped. HR compares changed fields side by side and approves individual employee/date replacements. A replacement keeps the record ID and records prior values. The register shows local import time, elapsed hours and a 24-hour warning. Repeated imports do not duplicate daily attendance rows.
 - The file is parsed in the browser. ExcelJS 4.4.0 is pinned and loaded only when Excel is used. Its browser bundle is relatively large; the module and Excel runtime are separate lazy-loaded chunks. The build warning for the large Excel chunk is informational, not hidden by increasing warning thresholds.
@@ -102,7 +103,7 @@ The workbook stays local. E. Code must match an active employee code in scope ex
 
 **Sync today's attendance** only shows a toast explaining that the integration is unavailable and directing HR to Excel import. It does not fetch a vendor API, alter records or claim success.
 
-**View exceptions** identifies saved attendance needing HR review: Present during approved leave, an unavailable/exited employee record, or conflicting stored time values. File-format/unknown-code errors are handled in the import preview before saving. No lateness thresholds, absent-day inference or biometric rules have been fabricated.
+**View exceptions** lists imported J and X marks until HR confirms or corrects them with a reason. It also flags Present or Half day during approved leave, unavailable employees and conflicting stored times. File errors and unknown codes stay in the import preview.
 
 Review -> record details -> HR changes status/times/remarks, enters a reason, and chooses **Download JSON**. Prior values, actor, reason and timestamp remain in record history. Approved leave does not silently overwrite an imported Present row; HR resolves the conflict explicitly. A corrected On leave row clears the conflict.
 

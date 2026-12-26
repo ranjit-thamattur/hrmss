@@ -1,9 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { X, UserPlus } from 'lucide-react';
 import { addEmployeeRecords } from './employeeOnboarding.js';
 import { assignableDepartments } from './departmentAccess.js';
-import { GENDERS } from './employeePersonalDetails.js';
+import { birthDateProblem, EARLIEST_BIRTH_DATE, GENDERS, localToday } from './employeePersonalDetails.js';
 import { configuredTypes } from './employmentTypes.js';
+
+export function BirthDateInput({ defaultValue = '' }) {
+  const [value, setValue] = useState(defaultValue);
+  const errorId = useId();
+  const today = localToday();
+  const problem = birthDateProblem(value, today);
+  return <>
+    <input name="date_of_birth" type="date" required min={EARLIEST_BIRTH_DATE} max={today}
+      defaultValue={defaultValue} onChange={event => setValue(event.target.value)}
+      aria-invalid={Boolean(problem)} aria-describedby={problem ? errorId : undefined} />
+    {problem && <small id={errorId} role="alert" style={{ color: '#b42318' }}>{problem}</small>}
+  </>;
+}
 
 export function SingleEmployeeDialog({ setup, onSave, onClose, reservedCodes = [] }) {
   const [entityCode, setEntityCode] = useState(setup.entities[0]?.code || '');
@@ -38,7 +51,7 @@ export function SingleEmployeeDialog({ setup, onSave, onClose, reservedCodes = [
   const select = (name, label, records, value, change) => <label><span>{label} *</span><select name={name} required {...(value !== undefined ? { value, onChange: change } : { defaultValue: '' })}><option value="">Select {label.toLowerCase()}</option>{records.map(item => <option key={item.code} value={item.code}>{item.name || item.short} · {item.code}</option>)}</select></label>;
   return <div className="ob-modal-layer"><button className="ob-modal-scrim" aria-label="Close employee dialog" onClick={onClose} /><form ref={ref} className="ob-modal employee-entry" role="dialog" aria-modal="true" aria-labelledby="employee-entry-title" onSubmit={submit}><header><div><UserPlus size={20} /><div><h3 id="employee-entry-title">Add employee</h3><p>One person, with the same checks as CSV import. Frontend preview only.</p></div></div><button type="button" className="ob-icon-btn" aria-label="Close" onClick={onClose}><X size={18} /></button></header><div className="ob-modal__fields">{error && <p className="gw-error wide" role="alert">{error}</p>}
     <label><span>First name *</span><input name="first_name" required maxLength={100} /></label><label><span>Last name *</span><input name="last_name" required maxLength={100} /></label>
-    <label><span>Date of birth *</span><input name="date_of_birth" type="date" required /></label><label><span>Gender *</span><select name="gender" required defaultValue=""><option value="">Select gender</option>{GENDERS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+    <label><span>Date of birth *</span><BirthDateInput /></label><label><span>Gender *</span><select name="gender" required defaultValue=""><option value="">Select gender</option>{GENDERS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
     {select('legal_entity_code', 'Legal entity', setup.entities, entityCode, event => setEntityCode(event.target.value))}
     <div key={entityCode}>{select('location_code', 'Outlet', outlets)}</div>
     <div key={`departments-${entityCode}`}>{select('department_code', 'Department', departments)}</div>{select('designation_code', 'Designation', setup.designations)}

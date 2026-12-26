@@ -30,11 +30,28 @@ For leave, HR drafts the policy, the master admin approves it, and an eligible e
 | **Leave type** | The available choices follow the employee and applicable policy, including when HR applies for themself or for someone else. |
 | **sub-entity / sub-outlet** | Nested entries show their parent’s name so users can identify the correct company or outlet. |
 
-### Pending with Gerald via Priyanka — Hotel Vivek biometric export
+### Biometric codes and HR review
 
-- **Letter marks.** Priyanka will check with Gerald what each mark in the IN/OUT cells means (for example, `X` or `L`) and how HR wants each recorded.
-- **Overnight punches.** Priyanka explained that an evening IN can have an OUT the following morning. Gerald’s confirmation is pending on how the export represents the OUT date and which attendance date HR uses. For example, does `23:20 / 08:02` under 4 November mean IN on 4 November and OUT on 5 November?
-- **Current handling.** The preview flags these rows for HR review. HR can explicitly skip flagged rows and import the valid ones. Automatic status mapping and overnight duration calculation for these ambiguous biometric rows are pending confirmation.
+In **HR Manager → Attendance → Import attendance**, choose **Single day** or **Date range**. The same rules apply to each dated IN/OUT pair across the report sheets. These are the six meanings Gerald confirmed for the Hotel Vivek export.
+
+| Mark | Attendance register | What HR should check |
+|---|---|---|
+| A | Non-working day | The export does not distinguish absence, a weekly off or a holiday. |
+| L | Employment ended | This records the day's mark only. The employee profile stays unchanged. |
+| H | Half day | Any actual punch is kept. No standard shift length is assumed. |
+| N | Not yet employed | If a joining date is recorded, this day must precede it. |
+| J | Present | The employee worked before biometric registration. Review with HR. |
+| X | Present | The employee was present but a biometric record is missing. Review with HR. |
+
+**Reading the preview**
+
+1. The importer accepts one code in either cell or the same code twice, ignoring case and surrounding spaces. Blank pairs create no row. A normal increasing time pair still records elapsed hours.
+2. **HR review** means the row can be saved. H, J and X can preserve a single recorded time. For example, `X / 04:37` keeps the OUT time only. All marked rows have blank elapsed hours. J and X count as people present in the daily view. They do not assign full-day pay or working-day credit.
+3. **Blocked rows** include a punch beside A, L or N, a joining-date conflict, different marks in the same pair, unknown marks, ordinary incomplete punches, duplicate employee/date records or an unknown or inactive employee. Fix the source and re-upload, or explicitly skip blocked rows when valid rows exist. The preview shows the first 100 rows and validates the entire selection.
+4. Use **Download JSON** to save locally. For J and X, select the date in the register and open **View exceptions → Review**. Check the actual record, enter a reason and save to confirm it or correct it. The HR decision clears that code alert. A separate conflict such as approved leave can remain.
+5. On reimport, HR must approve a change from J to X even though both map to Present. The original mark remains in correction history. A matching reimport skips the row.
+
+**Pending with Gerald.** A time-only overnight pair such as `23:20 / 08:02` stays blocked until Gerald confirms how the export identifies the checkout date and which day owns the shift. The importer never assumes the following day. The older six-column format still supports explicit dates on both timestamps.
 
 ## Current combined working copy — 2026-12-14
 
@@ -262,7 +279,7 @@ The exact selected snapshot passed **78 tenant tests, 0 failed/skipped**, includ
 
 ### Values and export contract
 
-- **date_of_birth**: manual entry is an input of type date. CSV accepts **YYYY-MM-DD** or **DD-MM-YYYY**; both are validated as real calendar dates and stored/exported as **YYYY-MM-DD**. Impossible dates and ambiguous slash formats are rejected, not guessed. This adds format/calendar validation, not a new legal-age or hiring-eligibility rule.
+- **date_of_birth** accepts real calendar dates from **1 January 1900 through today**, inclusive. The picker uses the browser's local date. CSV accepts **YYYY-MM-DD** or **DD-MM-YYYY** and rejects slash formats. Saved records and exports use **YYYY-MM-DD**. See [employee birth date validation](#employee-birth-date-validation).
 - **gender**: the dropdown displays **Female / Male / Other** and stores exactly **female / male / other**. CSV values must already use those lowercase strings. Values such as **Female**, **F**, **M** and unknown labels generate a row-level gender error; they are not silently converted.
 - **phone** is required and keeps the existing permissive country-independent formatting, with an additional check that it contains 7 to 15 actual digits; punctuation-only values are rejected. No phone verification/OTP is sent. First/last names must be non-empty after trimming.
 
@@ -561,6 +578,29 @@ The generator reads backend Git objects at `5b947926723c150c0285fe4d0c61c1dad488
 The separate frontend-alignment companion embeds its data and SVG renderer, so its diagrams and filters do not need a runtime CDN. Google Fonts is optional; system fonts are used when unavailable. The original-format update preserves the source file's Mermaid CDN and font imports instead. Both references separate deployed client configuration, nested legal entities and frontend-only module collections, and mark effective-date/reason forms, history views and consistent sensitive-value masking as pending Jira work.
 
 ## Change log
+
+### 2026-12-24 — PEAKHRMS-238 biometric codes in single-day and bulk imports
+
+- **Attendance → Import attendance.** `src/features/attendance-leave/excel.js` reads Gerald's six marks on either side of an IN/OUT pair. The preview distinguishes blocked records from J and X entries that HR can save and review. See [Biometric codes and HR review](#biometric-codes-and-hr-review) for the mapping, examples and pending overnight decision.
+- **Register, exceptions and history.** `AttendanceLeave.jsx` shows the code and status. `model.js` preserves the optional `biometricCode` field in browser storage, import JSON, comparisons and prior values. Existing rows without codes still work. A marked day has `hours: null`. Half days also trigger an exception if they conflict with approved leave. No backend, employee status, payroll, dependency or deployment changes.
+- **Verification.** All 135 frontend tests passed in the combined PEAKHRMS-238 and PEAKHRMS-249 handoff. `tests/attendance-excel.test.mjs` covers all six codes in both modes, single punches, blocked rows, storage, HR confirmation and J-to-X replacement. The Vite production build passed with its ExcelJS chunk size warning. A separate Chrome session verified single-day and date-range JSON downloads, HR review, explicit skipping of blocked rows and register display.
+- **Workbook check.** Parsed the supplied report in two ranges to stay under 5,000 rows per import. A temporary roster matched its employee codes without assuming joining dates. All six marks were recognised. The check did not write to the workspace or verify real employment dates.
+
+### 2026-12-24 — PEAKHRMS-249 employee date of birth
+
+#### Employee birth date validation
+
+Previously a future birth date could reach Step 10 before the server rejected the save. The shared date picker in `src/SingleEmployeeDialog.jsx` and `src/TenantOnboarding.jsx` now shows an inline error and blocks submission in Add employee, Edit details and Edit row. The shared checks in `src/employeePersonalDetails.js` also cover CSV validation, final import and setup review. Existing records remain unchanged until corrected.
+
+**How to retest**
+
+1. In **Company setup → Step 9 → Add employee**, enter tomorrow's date. Expect “Date of birth cannot be in the future.” The form stays open and keeps the other fields. Repeat in **Employee directory → Add employee**.
+2. Try **31 December 1899**. Expect a message stating that the earliest allowed date is 1 January 1900. Both 1 January 1900 and today pass the DOB check. Correct the value and save. Reopen **Edit details** to verify it.
+3. Import a CSV with a future DOB in either supported format. Check that the row reports a `date_of_birth` issue. Use **Edit row** to correct it and revalidate before importing.
+
+**Scope.** This is frontend validation. The server independently checks its own calendar date, which may differ near midnight in another time zone. There is no new minimum employment age or joining-date rule. The API payload, dependencies and database are unchanged by this fix.
+
+**Verification.** Added boundary and regression cases in `tests/employee-personal-details.test.mjs`. All 132 frontend tests passed in the isolated DOB check before the combined handoff. The production build passed with Vite's large chunk warning. Chrome checks covered both Add employee screens and Step 9 Edit details, including rejection, correction and reopening the saved record. CSV was checked through automated tests. No backend tests were run for this frontend fix.
 
 ### 2026-12-18 — Keep Hotel Vivek reset controls local
 

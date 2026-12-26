@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ExcelJS from 'exceljs';
 import { attendanceTemplate, COLUMNS, parseAttendanceWorkbook } from '../src/features/attendance-leave/excel.js';
+import { attendanceChange, attendanceIssues, correctAttendance, emptyState, importAttendance, readState, saveState } from '../src/features/attendance-leave/model.js';
 const today = '2026-12-10';
 test('the original prefixed biometric export imports directly and still checks the selected date', async () => {
   const bytes = await readFile(new URL('./fixtures/biometric-prefixed-17-dec.xlsx', import.meta.url));
@@ -72,7 +73,10 @@ test('biometric monthly export selects a historical day across sheets and flags 
   assert.equal(rows[0].hours, 9);
   assert.deepEqual(rows[0].issues, []);
   assert.equal(rows[0].sheetName, 'Site A');
-  assert.ok(rows.slice(1).every(row => row.issues.length));
+  assert.equal(rows[1].biometricCode, 'X');
+  assert.equal(rows[1].checkOut, today + 'T18:00');
+  assert.deepEqual(rows[1].issues, []);
+  assert.ok(rows[2].issues.some(issue => issue.includes('22:00 / 06:00')));
   assert.ok(rows.slice(3).every(row => row.issues.includes('Duplicate employee/date in this file')));
   await assert.rejects(parseAttendanceWorkbook(bytes, roster, '2026-12-12'), /Date mismatch\. You selected 12 Dec 2026\. This file contains 10 Dec 2026, 11 Dec 2026\./);
 });
@@ -103,7 +107,78 @@ test('a range reads dated pairs across sheets, ignoring blank days and flagging 
   assert.deepEqual(rows.map(row => [row.employeeCode, row.date]), [['001', dates[1]], ['001', dates[2]], ['002', dates[2]], ['001', dates[2]]]);
   assert.deepEqual(rows[0].issues, []);
   assert.ok([rows[1], rows[3]].every(row => row.issues.includes('Duplicate employee/date in this file')));
-  assert.ok(rows[2].issues.some(issue => issue.includes('Review IN/OUT')));
+  assert.equal(rows[2].biometricCode, 'X');
+  assert.deepEqual(rows[2].issues, []);
   await assert.rejects(parseAttendanceWorkbook(bytes, roster, '2026-12-10', '2026-12-12'), /Date mismatch/);
   await assert.rejects(parseAttendanceWorkbook(bytes, roster, dates[2], dates[1]), /valid start and end/);
+});
+
+const hr = { role: 'hr', name: 'Test HR' };
+const dates = Array.from({ length: 8 }, (_, i) => '2026-12-' + (10 + i));
+async function markedWorkbook(pairs) {
+  const days = dates.slice(0, pairs.length);
+  return make([
+    ['SNo', 'E. Code', 'Name', '', ...days.flatMap(() => ['IN', 'OUT'])],
+    [1, 'HV0001', 'Alex', '', ...pairs.flat()],
+  ], ['', '', '', '', ...days.flatMap(date => [date, ''])], 'Report');
+}
+
+test('238 single-day and range previews match for all six marks, preserving actual punches only', async () => {
+  const roster = [{ ...people[0], joined: dates[1] }];
+  const bytes = await markedWorkbook([['N', ''], ['J', ''], [' x ', '04:37'], ['09:00', 'H'], ['', 'A'], ['L', ''], ['X', 'X'], ['H', '13:00']]);
+  const rows = await parseAttendanceWorkbook(bytes, roster, today, dates.at(-1));
+  assert.deepEqual(rows.map(row => row.biometricCode), ['N', 'J', 'X', 'H', 'A', 'L', 'X', 'H']);
+  assert.deepEqual(rows.map(row => row.status), ['Not yet employed', 'Present', 'Present', 'Half day', 'Non-working day', 'Employment ended', 'Present', 'Half day']);
+  for (const row of rows) {
+    assert.deepEqual(row.issues, []);
+    assert.equal(row.hours, null);
+    assert.deepEqual(await parseAttendanceWorkbook(bytes, roster, row.date), [row]);
+    const single = importAttendance(emptyState('t'), [row], 'skip', hr, 'day.xlsx', row.date);
+    assert.equal(single.changed[0].biometricCode, row.biometricCode);
+  }
+  assert.equal(rows[2].checkOut, dates[2] + 'T04:37');
+  assert.equal(rows[2].checkIn, '');
+  assert.equal(rows[3].checkIn, dates[3] + 'T09:00');
+  const result = importAttendance(emptyState('t'), rows, 'skip', hr, 'bulk.xlsx', today, dates.at(-1));
+  assert.equal(result.batch.inserted, 8);
+  const store = new Map();
+  const storage = { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) };
+  saveState(result.state, 0, storage);
+  const { state } = readState('t', storage);
+  assert.deepEqual(state.attendance, result.changed);
+  assert.deepEqual(dates.flatMap(day => attendanceIssues(state, roster, day)).map(row => row.biometricCode), ['J', 'X', 'X']);
+  const accepted = correctAttendance(state, result.changed[2].id, rows[2], 'Confirmed by supervisor', hr);
+  assert.equal(accepted.row.hours, null);
+  assert.equal(accepted.row.checkOut, rows[2].checkOut);
+  assert.deepEqual(attendanceIssues(accepted.state, roster, dates[2]), []);
+  assert.equal(roster[0].status, 'Active');
+});
+
+test('238 blocks contradictions, unknown marks, duplicate marks across types and unconfirmed overnight shifts', async () => {
+  const bytes = await markedWorkbook([['N', ''], ['A', '09:00'], ['17:00', 'L'], ['H', 'X'], ['Z', ''], ['23:20', '08:02'], ['09:00', ''], ['09:00', 'X']]);
+  const rows = await parseAttendanceWorkbook(bytes, people, today, dates.at(-1));
+  assert.match(rows[0].issues.join(), /joining date/);
+  for (const row of rows.slice(1, 3)) assert.match(row.issues.join(), /conflicts/);
+  for (const row of rows.slice(3, 7)) assert.match(row.issues.join(), /Review IN\/OUT/);
+  assert.equal(rows[5].hours, null);
+  assert.throws(() => importAttendance(emptyState('t'), rows, 'skip', hr, 'file.xlsx', today, dates.at(-1)), /blocking/);
+  const valid = rows.filter(row => !row.issues.length);
+  assert.deepEqual(valid.map(row => row.biometricCode), ['X']);
+  assert.equal(valid[0].checkIn, dates[7] + 'T09:00');
+  const [before] = await parseAttendanceWorkbook(await markedWorkbook([['J', '']]), [{ ...people[0], joined: dates[1] }], today);
+  assert.match(before.issues.join(), /before the joining date/);
+});
+
+test('238 switching J to X needs an explicit replacement even though both are Present', async () => {
+  const parse = async code => parseAttendanceWorkbook(await markedWorkbook([[code, '']]), people, today);
+  const first = importAttendance(emptyState('t'), await parse('J'), 'skip', hr, 'day.xlsx', today);
+  const incoming = await parse('X');
+  const change = attendanceChange(first.changed[0], incoming[0]);
+  assert.deepEqual(change.fields, ['biometricCode']);
+  const replace = confirmations => importAttendance(first.state, incoming, confirmations, hr, 'day.xlsx', today);
+  assert.equal(replace('skip').state.attendance[0].biometricCode, 'J');
+  const updated = replace(new Set([change.token])).changed[0];
+  assert.equal(updated.biometricCode, 'X');
+  assert.equal(updated.corrections[0].before.biometricCode, 'J');
+  assert.equal(attendanceChange(updated, incoming[0]), null);
 });

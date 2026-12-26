@@ -15,11 +15,28 @@ export function normaliseBirthDate(value) {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+export const EARLIEST_BIRTH_DATE = '1900-01-01';
+
+// A date input uses the browser's calendar day, which may differ from the UTC day.
+export function localToday(now = new Date()) {
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, '0')).join('-');
+}
+
+export function birthDateProblem(value, today = localToday()) {
+  if (!String(value ?? '').trim()) return '';
+  const date = normaliseBirthDate(value);
+  if (!date) return 'Enter a valid date of birth (YYYY-MM-DD or DD-MM-YYYY).';
+  if (date < EARLIEST_BIRTH_DATE) return 'Date of birth must be on or after 1 January 1900.';
+  if (date > today) return 'Date of birth cannot be in the future.';
+  return '';
+}
+
 export function employeePersonalIssues(record) {
   const issues = [];
   const labels = { first_name: 'First name', last_name: 'Last name', date_of_birth: 'Date of birth', gender: 'Gender', phone: 'Phone' };
   for (const column of PERSONAL_FIELDS) if (!String(record[column] || '').trim()) issues.push({ column, problem: `${labels[column]} is required.` });
-  if (record.date_of_birth && !normaliseBirthDate(record.date_of_birth)) issues.push({ column: 'date_of_birth', problem: 'Enter a valid date of birth (YYYY-MM-DD or DD-MM-YYYY).' });
+  const dobProblem = birthDateProblem(record.date_of_birth);
+  if (dobProblem) issues.push({ column: 'date_of_birth', problem: dobProblem });
   if (record.gender && !GENDERS.some(option => option.value === record.gender)) issues.push({ column: 'gender', problem: 'Gender must be exactly female, male or other (lowercase).' });
   if (record.phone && (!/^\+?[\d ()-]{7,20}$/.test(record.phone) || !/^\d{7,15}$/.test(String(record.phone).replace(/\D/g, '')))) issues.push({ column: 'phone', problem: 'Enter a valid phone number with 7 to 15 digits.' });
   return issues;

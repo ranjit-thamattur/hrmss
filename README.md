@@ -1,5 +1,13 @@
 # Peak HRMS
 
+## PEAKHRMS-238 biometric attendance codes
+
+Single-day and date-range imports recognise A, L, H, N, J and X. HR can review J and X under **Attendance → View exceptions**. Time-only overnight pairs stay blocked pending confirmation. See the [code table and import walkthrough](services/hrms-core/frontend/README.md#biometric-codes-and-hr-review).
+
+## PEAKHRMS-249 employee date of birth
+
+**Company setup → Step 9** and **Employee directory → Add employee** now flag a future date of birth immediately. The same check applies to edits and CSV import. Dates from 1 January 1900 through today are accepted. See the [frontend retest steps](services/hrms-core/frontend/README.md#employee-birth-date-validation).
+
 ## PEAKHRMS-248 employment types
 
 In **Company setup → Step 5 → Employment types**, add each category before assigning it. **Step 9** and **Employee directory** display the category name. Step 10 sends its code, for example `PERM` for Permanent. Use **Unspecified** to clear an assignment. See the [tenant README](services/hrms-core/frontend/README.md#employee-employment-types) for CSV and server verification.
