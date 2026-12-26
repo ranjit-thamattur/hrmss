@@ -30,6 +30,7 @@ from .. import models as m
 from ..core import access, engine
 from ..core.audit import record
 from ..core.context import Ctx, current
+from ..core.hooks import joining_date_problem
 from ..core.records import plain
 from ..core.schemas import create_schema, split_create
 from ..core.specs import SPECS
@@ -93,6 +94,13 @@ def _ordered(items: list[dict], key: str) -> tuple[list[dict], list[tuple[dict, 
                 done.add(id(c))
                 out.append(c)
     return out, problems
+
+
+def _good_join(r: dict) -> Optional[date]:
+    """The record's joining date, or None when it is missing, unreadable or implausible (that record is refused later,
+    by the employee import, with the reason; it must not move the setup's start)."""
+    join = _safe_day(r.get("date_of_joining") or r.get("joining_date"))
+    return None if joining_date_problem(join, _safe_day(r.get("date_of_birth"))) else join
 
 
 def _safe_day(text: Any) -> Optional[date]:
@@ -404,12 +412,7 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
     except ValueError as e:
         raise HTTPException(422, "companySetup.effectiveFrom must be a date (YYYY-MM-DD).") from e
     if start is None:  # no date sent: from today, or from the earliest joining date so that past joiners fit
-        joins = []
-        for r in _employee_records(cs):
-            try:
-                joins.append(_day(r.get("date_of_joining") or r.get("joining_date")))
-            except ValueError:
-                pass
+        joins = [_good_join(r) for r in _employee_records(cs)]
         start = min([ctx.today, *[d for d in joins if d]])
     run = _Run(ctx, start)
 
@@ -698,7 +701,7 @@ def submit(ctx: Ctx, doc: dict, dry_run: bool) -> dict:
                 _employment_type_again(ctx, run, saved_rid, row, label)
                 continue
             rows_in.append(row)
-        joins = [d for d in (_safe_day(r.get("joining_date")) for r in rows_in) if d]
+        joins = [d for d in (_good_join(r) for r in rows_in) if d]
         if joins:
             moved = _move_setup_back(ctx, min(joins))
             if moved:

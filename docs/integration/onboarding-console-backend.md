@@ -92,3 +92,8 @@ and people's names. Confirm they are made up, or replace them with blanks / `.ex
 - Saving again changes or clears the type of an employee who is already saved: the current job gets a new version from today (same day: corrected in place). An unknown code is an error on that employee.
 - An employee who joined **before** the setup was first saved (for example, setup saved today, employee joined 1-Oct): while the setup is **not live**, every setup record (companies, sites, outlets, departments and their links, designations, grades, employment types, shifts, weekly offs, number series) now starts on the earliest joining date in that save, so the job can point at them. Only the first version's start date moves; one audit entry lists the records. The answer's `notes` says so. After go-live this never happens: an earlier start needs an approved backdated change.
 - PEAKHRMS-249: a date of birth in the future, or before 1900, is refused (wizard, import and `POST /api/setup/persons`).
+
+**Wrong joining date (26-Dec).** A joining date before 1950, or before the person turned 14 (from the date of birth),
+is refused on that employee with the reason, in the Step 10 check and on save. Nothing is saved (as for any other
+problem), so a typo such as 1920 never moves the setup's start. Once corrected, the setup moves back only to the real
+earliest joining date, and the save reply's note says so.

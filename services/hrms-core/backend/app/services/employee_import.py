@@ -24,6 +24,7 @@ from sqlalchemy import select
 from .. import models as m
 from ..core import access
 from ..core.context import Ctx, current
+from ..core.hooks import joining_date_problem
 from ..core.importer import _by_code, _date
 from . import onboarding
 
@@ -132,6 +133,14 @@ def _job(ctx: Ctx, raw: dict[str, Any], errors: list[str]) -> dict[str, Any]:
         start = _date(raw.get("joining_date"))
     except ValueError as e:
         errors.append(f"joining_date: {e}")
+    try:
+        dob = _date(raw.get("date_of_birth")) if raw.get("date_of_birth") not in (None, "") else None
+    except ValueError:
+        dob = None  # reported by the person columns
+    problem = joining_date_problem(start, dob)
+    if problem:
+        errors.append(f"joining_date: {problem}")
+        start = None
     on = start or ctx.today
     job: dict[str, Any] = {"valid_from": start}
     for col, (field, key) in JOB_REFS.items():

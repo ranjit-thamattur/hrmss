@@ -179,6 +179,28 @@ def department(ctx: Ctx, spec: Spec, v: dict, start: date, end: date | None, rid
     return v
 
 
+EARLIEST_JOINING_YEAR = 1950  # PEAKHRMS-248 follow-up: an earlier joining date is almost surely a typo (e.g. 1920)
+MIN_WORKING_AGE = 14
+
+
+def joining_date_problem(join: date | None, dob: date | None) -> str | None:
+    """Why a joining date can't be right, or None. Used by the Excel import and the wizard, so a typo
+    such as 1920 is refused on that employee instead of moving the whole company setup back to 1920."""
+    if join is None:
+        return None
+    if join.year < EARLIEST_JOINING_YEAR:
+        return f"Joining date {join.isoformat()} is before {EARLIEST_JOINING_YEAR}. Check the date."
+    if dob is not None and dob.year >= 1900 and dob <= date.today():  # an impossible date of birth has its own error (PEAKHRMS-249)
+        try:
+            earliest = dob.replace(year=dob.year + MIN_WORKING_AGE)
+        except ValueError:  # 29 Feb
+            earliest = date(dob.year + MIN_WORKING_AGE, 3, 1)
+        if join < earliest:
+            return (f"Joining date {join.isoformat()} is before this person turned {MIN_WORKING_AGE} "
+                    f"(date of birth {dob.isoformat()}). Check both dates.")
+    return None
+
+
 def person(ctx: Ctx, spec: Spec, v: dict, start: date, end: date | None, rid: int | None, op: str) -> dict:
     from .records import secret_hash
 

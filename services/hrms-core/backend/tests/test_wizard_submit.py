@@ -383,3 +383,38 @@ def test_peakhrms_248_employee_who_joined_before_the_setup_was_saved(app_client,
     assert _job_type(c, admin, "PB-C") == "PERM"
     assert _codes(c, admin, "departments", "PBFO")[0]["valid_from"] == START
 
+
+
+def test_peakhrms_248_joining_date_typo_does_not_move_the_setup(app_client, admin):
+    """Priyanka 26-Dec: what if someone types 1920? That employee is refused with the reason; the setup stays where it was."""
+    c = app_client
+    d = _typed("JT", "PERM", last_name="Typo", phone="9000000099", date_of_birth="1991-03-04")
+    rec = d["companySetup"]["employeeImport"]["importedRecords"][0]
+    rec["joining_date"] = "1920-06-01"
+    r = c.post(URL, params={"dry_run": False}, json=d, headers=admin)
+    assert r.status_code == 422, r.text  # a problem anywhere: nothing is saved, the reason names the employee
+    out = r.json()
+    assert out["saved"] is False and out["effective_from"] > "1950-01-01" and not out["notes"]
+    assert [e["message"] for e in out["errors"]] == ["joining_date: Joining date 1920-06-01 is before 1950. Check the date."]
+    assert _codes(c, admin, "departments", "JTFO") == []
+    rec["joining_date"] = "2001-06-01"  # 10 years old on that date
+    r = c.post(URL, params={"dry_run": False}, json=d, headers=admin)
+    out = r.json()
+    assert any("before this person turned 14" in e["message"] for e in out["errors"]), out["errors"]
+    rec["joining_date"] = START  # corrected: saved, and the setup moves back only to the real date
+    r = c.post(URL, params={"dry_run": False}, json=d, headers=admin)
+    out = r.json()
+    assert out["created"]["employees"] == 1 and out["errors"] == [], out
+    assert _codes(c, admin, "departments", "JTFO")[0]["valid_from"] == START
+
+
+
+def test_peakhrms_248_joining_date_rule():
+    from datetime import date as d
+
+    from app.core.hooks import joining_date_problem as p
+
+    assert p(d(1920, 6, 1), None).startswith("Joining date 1920-06-01 is before 1950")
+    assert "turned 14" in p(d(2001, 6, 1), d(1991, 3, 4))
+    assert p(d(2005, 3, 4), d(1991, 3, 4)) is None and p(d(2010, 3, 1), d(1996, 2, 29)) is None and p(None, None) is None
+
