@@ -397,10 +397,10 @@ def test_peakhrms_248_joining_date_typo_does_not_move_the_setup(app_client, admi
     assert out["saved"] is False and out["effective_from"] > "1950-01-01" and not out["notes"]
     assert [e["message"] for e in out["errors"]] == ["joining_date: Joining date 1920-06-01 is before 1950. Check the date."]
     assert _codes(c, admin, "departments", "JTFO") == []
-    rec["joining_date"] = "2001-06-01"  # 10 years old on that date
+    rec["joining_date"] = "2005-06-01"  # 14 years old on that date (PEAKHRMS-212: the minimum is 18)
     r = c.post(URL, params={"dry_run": False}, json=d, headers=admin)
     out = r.json()
-    assert any("before this person turned 14" in e["message"] for e in out["errors"]), out["errors"]
+    assert any("before this person turned 18" in e["message"] for e in out["errors"]), out["errors"]
     rec["joining_date"] = START  # corrected: saved, and the setup moves back only to the real date
     r = c.post(URL, params={"dry_run": False}, json=d, headers=admin)
     out = r.json()
@@ -415,6 +415,21 @@ def test_peakhrms_248_joining_date_rule():
     from app.core.hooks import joining_date_problem as p
 
     assert p(d(1920, 6, 1), None).startswith("Joining date 1920-06-01 is before 1950")
-    assert "turned 14" in p(d(2001, 6, 1), d(1991, 3, 4))
-    assert p(d(2005, 3, 4), d(1991, 3, 4)) is None and p(d(2010, 3, 1), d(1996, 2, 29)) is None and p(None, None) is None
+    assert "turned 18" in p(d(2009, 3, 3), d(1991, 3, 4))
+    assert p(d(2009, 3, 4), d(1991, 3, 4)) is None and p(d(2014, 3, 1), d(1996, 2, 29)) is None and p(None, None) is None
+
+
+def test_peakhrms_212_under_18_is_refused(app_client, admin):
+    from datetime import date as d
+
+    c = app_client
+    t = d.today()
+    young = t.replace(year=t.year - 17).isoformat() if not (t.month == 2 and t.day == 29) else d(t.year - 17, 2, 28).isoformat()
+    r = c.post("/api/setup/persons", json={"first_name": "Too", "last_name": "Young", "date_of_birth": young, "valid_from": START}, headers=admin)
+    assert r.status_code == 422 and "under 18" in r.text, r.text
+    r = c.post(URL, params={"dry_run": True}, json=_typed("UY", date_of_birth=young, last_name="Young"), headers=admin)
+    assert any("under 18" in e["message"] for e in r.json()["errors"]), r.json()["errors"]
+    adult = d(t.year - 18, t.month, 1).isoformat()  # turned 18 this month at the latest
+    r = c.post("/api/setup/persons", json={"first_name": "Just", "last_name": "Adult", "date_of_birth": adult, "valid_from": START}, headers=admin)
+    assert r.status_code in (200, 201), r.text
 

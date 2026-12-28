@@ -180,7 +180,14 @@ def department(ctx: Ctx, spec: Spec, v: dict, start: date, end: date | None, rid
 
 
 EARLIEST_JOINING_YEAR = 1950  # PEAKHRMS-248 follow-up: an earlier joining date is almost surely a typo (e.g. 1920)
-MIN_WORKING_AGE = 14
+MIN_WORKING_AGE = 18  # PEAKHRMS-212: decided by Priyanka 28-Dec
+
+
+def _birthday(dob: date, years: int) -> date:
+    try:
+        return dob.replace(year=dob.year + years)
+    except ValueError:  # 29 Feb
+        return date(dob.year + years, 3, 1)
 
 
 def joining_date_problem(join: date | None, dob: date | None) -> str | None:
@@ -190,12 +197,9 @@ def joining_date_problem(join: date | None, dob: date | None) -> str | None:
         return None
     if join.year < EARLIEST_JOINING_YEAR:
         return f"Joining date {join.isoformat()} is before {EARLIEST_JOINING_YEAR}. Check the date."
-    if dob is not None and dob.year >= 1900 and dob <= date.today():  # an impossible date of birth has its own error (PEAKHRMS-249)
-        try:
-            earliest = dob.replace(year=dob.year + MIN_WORKING_AGE)
-        except ValueError:  # 29 Feb
-            earliest = date(dob.year + MIN_WORKING_AGE, 3, 1)
-        if join < earliest:
+    if dob is not None and dob.year >= 1900 and _birthday(dob, MIN_WORKING_AGE) <= date.today():
+        # an impossible or under-age date of birth has its own error (PEAKHRMS-249, PEAKHRMS-212)
+        if join < _birthday(dob, MIN_WORKING_AGE):
             return (f"Joining date {join.isoformat()} is before this person turned {MIN_WORKING_AGE} "
                     f"(date of birth {dob.isoformat()}). Check both dates.")
     return None
@@ -211,6 +215,8 @@ def person(ctx: Ctx, spec: Spec, v: dict, start: date, end: date | None, rid: in
             raise bad(f"Date of birth {dob.isoformat()} is in the future.")
         if dob.year < 1900:
             raise bad(f"Date of birth {dob.isoformat()} is before 1900.")
+        if _birthday(dob, MIN_WORKING_AGE) > ctx.today:  # PEAKHRMS-212
+            raise bad(f"Date of birth {dob.isoformat()}: this person is under {MIN_WORKING_AGE}, the minimum working age.")
     if v.get("pan"):
         dup = ctx.db.scalar(select(p.rid).where(p.client_id == ctx.client_id, p.pan_hash == secret_hash(v["pan"]), p.rid != (rid or -1)).limit(1))
         if dup:
