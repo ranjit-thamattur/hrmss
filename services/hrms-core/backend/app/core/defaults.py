@@ -49,6 +49,14 @@ def default_permissions() -> list[dict[str, Any]]:
     for key in PEOPLE:
         rows.append({"role": "outlet_manager", "resource": key, "actions": ["view"], "scope": "scoped", "masked_fields": SENSITIVE_PERSON})
     rows.append({"role": "outlet_manager", "resource": "client", "actions": ["view"], "scope": "all", "masked_fields": []})
+    # Leave policies (PEAKHRMS-254): HR drafts, only a Master admin approves (master_admin has "*"); everyone reads approved ones.
+    rows.append({"role": "hr", "resource": "leave-policies", "actions": ["view", "create", "change"], "scope": "all", "masked_fields": []})
+    rows.append({"role": "hr", "resource": "leave-policy-assignments", "actions": ["view", "create", "change"], "scope": "scoped",
+                 "masked_fields": []})
+    for role in ("payroll_preparer", "finance_approver", "hod", "outlet_manager", "employee"):
+        rows.append({"role": role, "resource": "leave-policies", "actions": ["view"], "scope": "all", "masked_fields": []})
+    rows.append({"role": "hod", "resource": "leave-policy-assignments", "actions": ["view"], "scope": "team", "masked_fields": []})
+    rows.append({"role": "employee", "resource": "leave-policy-assignments", "actions": ["view"], "scope": "self", "masked_fields": []})
     for key in LOOKUPS:
         for role in ("hod", "employee", "outlet_manager"):
             rows.append({"role": role, "resource": key, "actions": ["view"], "scope": "all", "masked_fields": ["pan"]})

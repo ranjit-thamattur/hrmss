@@ -1,0 +1,1566 @@
+{
+  "info": {
+    "name": "Peak HRMS leave policies (PEAKHRMS-254)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run after Company-Setup on the same server and environment (company-setup-local). Creates an HR login, a second Master admin and Asha's employee login, then: HR drafts, Master admin approves, approved versions never change, the next version, no one approves their own draft, combo leave shares a quota, a policy by designation, and HR choosing when two policies fit. Synthetic data only."
+  },
+  "item": [
+    {
+      "name": "0. Sign-ins (laptop only)",
+      "item": [
+        {
+          "name": "0.1 Master admin token (laptop stand-in for the Cognito sign-in)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('token', j.token);",
+                  "pm.test('got a token (run Company-Setup first)', () => pm.expect(j.token).to.be.a('string'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('stamp')) {",
+                  "  const s = String(Date.now()).slice(-6);",
+                  "  pm.collectionVariables.set('stamp', s);",
+                  "  pm.collectionVariables.set('hrEmail', 'hr.' + s + '@example.com');",
+                  "  pm.collectionVariables.set('admin2Email', 'admin2.' + s + '@example.com');",
+                  "  pm.collectionVariables.set('empEmail', 'asha.' + s + '@example.com');",
+                  "  ['A', 'B', 'C', 'D'].forEach(x => pm.collectionVariables.set('code' + x, 'L' + x + s));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.2 Find Asha (saved by the Company-Setup collection)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/persons?size=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "persons"
+              ],
+              "query": [
+                {
+                  "key": "size",
+                  "value": "100"
+                }
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "const a = j.items.find(p => p.first_name === 'Asha');",
+                  "pm.test('Asha is saved', () => pm.expect(a).to.be.an('object'));",
+                  "pm.collectionVariables.set('personRid', a.rid);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.3 Master admin creates the HR Manager login",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{hrEmail}}\",\n  \"display_name\": \"HR Manager\",\n  \"roles\": [\"hr\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [201]', () => pm.expect([201]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('hrTemp', j.temporary_password);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.4 Master admin creates the Second Master admin login",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin2Email}}\",\n  \"display_name\": \"Second Master admin\",\n  \"roles\": [\"master_admin\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [201]', () => pm.expect([201]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('admin2Temp', j.temporary_password);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.5 Master admin creates the Employee Asha login",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{empEmail}}\",\n  \"display_name\": \"Employee Asha\",\n  \"roles\": [\"employee\"],\n  \"person_rid\": {{personRid}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [201, 409]', () => pm.expect([201, 409]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('empTemp', j.temporary_password);",
+                  "if (pm.response.code === 409) {",
+                  "  const base = pm.environment.get('baseUrl') || pm.variables.get('baseUrl');",
+                  "  const auth = {key: 'Authorization', value: 'Bearer ' + pm.collectionVariables.get('token')};",
+                  "  pm.sendRequest({url: base + '/api/users', header: [auth]}, (e, r) => {",
+                  "    const u = r.json().find(x => x.person_rid === Number(pm.collectionVariables.get('personRid')));",
+                  "    pm.collectionVariables.set('empEmail', u.email);",
+                  "    pm.sendRequest({url: base + '/api/users/' + u.id + '/reset-password', method: 'POST', header: [auth]},",
+                  "      (e2, r2) => pm.collectionVariables.set('empTemp', r2.json().temporary_password));",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.6 HR Manager: first sign-in with the temporary password",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{hrEmail}}\",\n  \"password\": \"{{hrTemp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('asked for a new password', () => pm.expect(j.challenge).to.be.a('string'));",
+                  "pm.collectionVariables.set('hrTokenSession', j.session);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.7 HR Manager: choose a new password",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/new-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "new-password"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{hrEmail}}\",\n  \"new_password\": \"Leave@{{stamp}}x\",\n  \"session\": \"{{hrTokenSession}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('got a token', () => pm.expect(j.token).to.be.a('string'));",
+                  "pm.collectionVariables.set('hrToken', j.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.8 Second Master admin: first sign-in with the temporary password",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin2Email}}\",\n  \"password\": \"{{admin2Temp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('asked for a new password', () => pm.expect(j.challenge).to.be.a('string'));",
+                  "pm.collectionVariables.set('admin2TokenSession', j.session);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.9 Second Master admin: choose a new password",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/new-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "new-password"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin2Email}}\",\n  \"new_password\": \"Leave@{{stamp}}x\",\n  \"session\": \"{{admin2TokenSession}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('got a token', () => pm.expect(j.token).to.be.a('string'));",
+                  "pm.collectionVariables.set('admin2Token', j.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.10 Employee Asha: first sign-in with the temporary password",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{empEmail}}\",\n  \"password\": \"{{empTemp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('asked for a new password', () => pm.expect(j.challenge).to.be.a('string'));",
+                  "pm.collectionVariables.set('empTokenSession', j.session);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.11 Employee Asha: choose a new password",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/new-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "new-password"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{empEmail}}\",\n  \"new_password\": \"Leave@{{stamp}}x\",\n  \"session\": \"{{empTokenSession}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('got a token', () => pm.expect(j.token).to.be.a('string'));",
+                  "pm.collectionVariables.set('empToken', j.token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Draft, approve, versions",
+      "item": [
+        {
+          "name": "1.1 HR saves a draft (designation STW, permanent, CL with a combo leave sharing its quota)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "draft"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Hotel staff leave\",\n  \"code\": \"{{codeA}}\",\n  \"description\": \"Synthetic test policy\",\n  \"effectiveFrom\": \"2026-04-01\",\n  \"status\": \"Active\",\n  \"reason\": \"\",\n  \"companies\": [\n    \"DCH\"\n  ],\n  \"outlets\": [],\n  \"departments\": [],\n  \"designations\": [\n    \"STW\"\n  ],\n  \"employmentTypes\": [\n    \"PERM\"\n  ],\n  \"minServiceDays\": 0,\n  \"probationEligible\": false,\n  \"yearStartMonth\": 4,\n  \"weeklyOffDays\": [\n    0\n  ],\n  \"countHolidays\": false,\n  \"countWeeklyOffs\": false,\n  \"sandwich\": false,\n  \"approvalRoles\": [\n    \"head\",\n    \"hr\"\n  ],\n  \"types\": [\n    {\n      \"code\": \"CL\",\n      \"name\": \"Casual leave\",\n      \"paid\": true,\n      \"annualDays\": 12,\n      \"allocation\": \"monthly\",\n      \"creditTiming\": \"month-start\",\n      \"prorate\": true,\n      \"halfDay\": true,\n      \"minDays\": 0.5,\n      \"maxDays\": 3,\n      \"noticeDays\": 1,\n      \"requireReason\": true,\n      \"reasonAboveDays\": 2,\n      \"sharedQuotaWith\": \"\",\n      \"documentAfterDays\": 0,\n      \"allowNegative\": false,\n      \"negativeLimit\": 0,\n      \"carryForward\": true,\n      \"carryCap\": 6,\n      \"carryExpiryMonths\": 3\n    },\n    {\n      \"code\": \"CO\",\n      \"name\": \"Comp off\",\n      \"paid\": true,\n      \"annualDays\": 99,\n      \"allocation\": \"upfront\",\n      \"creditTiming\": \"month-start\",\n      \"prorate\": false,\n      \"halfDay\": true,\n      \"minDays\": 0.5,\n      \"maxDays\": 2,\n      \"noticeDays\": 0,\n      \"requireReason\": false,\n      \"reasonAboveDays\": 0,\n      \"sharedQuotaWith\": \"CL\",\n      \"documentAfterDays\": 0,\n      \"allowNegative\": false,\n      \"negativeLimit\": 0,\n      \"carryForward\": false,\n      \"carryCap\": 0,\n      \"carryExpiryMonths\": 3\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('v1', j.id); pm.collectionVariables.set('policyA', j.policyId); pm.collectionVariables.set('v1Edit', j.editVersion);",
+                  "pm.test('a draft, version 1', () => { pm.expect(j.approvalStatus).to.eql('Draft'); pm.expect(j.version).to.eql(1); });",
+                  "pm.test('roles in server names', () => pm.expect(j.approvalRoles).to.eql(['hod', 'hr']));",
+                  "const co = j.types.find(t => t.code === 'CO');",
+                  "pm.test('combo leave shares CL quota', () => { pm.expect(co.annualDays).to.eql(12); pm.expect(co.allocation).to.eql('monthly'); pm.expect(co.carryCap).to.eql(6); });",
+                  "pm.test('every rule kept', () => { const cl = j.types[0]; pm.expect(cl.prorate).to.eql(true); pm.expect(cl.maxDays).to.eql(3); pm.expect(cl.noticeDays).to.eql(1); pm.expect(cl.reasonAboveDays).to.eql(2); pm.expect(cl.carryForward).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.2 Employee lists policies: the draft is not shown",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{empToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('no draft for an employee', () => pm.expect(j.map(p => p.id)).to.not.include(pm.collectionVariables.get('v1')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.3 HR tries to approve: refused",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/{{v1}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "{{v1}}",
+                "approve"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [403]', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.4 Master admin approves (on another laptop)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/{{v1}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "{{v1}}",
+                "approve"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('approved', () => pm.expect(j.approvalStatus).to.eql('Approved'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.5 Approve it again: refused",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/{{v1}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "{{v1}}",
+                "approve"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [409]', () => pm.expect([409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.6 HR tries to change the approved version: refused",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "draft"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Hotel staff leave\",\n  \"code\": \"{{codeA}}\",\n  \"description\": \"Synthetic test policy\",\n  \"effectiveFrom\": \"2026-04-01\",\n  \"status\": \"Active\",\n  \"reason\": \"\",\n  \"companies\": [\n    \"DCH\"\n  ],\n  \"outlets\": [],\n  \"departments\": [],\n  \"designations\": [\n    \"STW\"\n  ],\n  \"employmentTypes\": [\n    \"PERM\"\n  ],\n  \"minServiceDays\": 0,\n  \"probationEligible\": false,\n  \"yearStartMonth\": 4,\n  \"weeklyOffDays\": [\n    0\n  ],\n  \"countHolidays\": false,\n  \"countWeeklyOffs\": false,\n  \"sandwich\": false,\n  \"approvalRoles\": [\n    \"head\",\n    \"hr\"\n  ],\n  \"types\": [\n    {\n      \"code\": \"CL\",\n      \"name\": \"Casual leave\",\n      \"paid\": true,\n      \"annualDays\": 12,\n      \"allocation\": \"monthly\",\n      \"creditTiming\": \"month-start\",\n      \"prorate\": true,\n      \"halfDay\": true,\n      \"minDays\": 0.5,\n      \"maxDays\": 3,\n      \"noticeDays\": 1,\n      \"requireReason\": true,\n      \"reasonAboveDays\": 2,\n      \"sharedQuotaWith\": \"\",\n      \"documentAfterDays\": 0,\n      \"allowNegative\": false,\n      \"negativeLimit\": 0,\n      \"carryForward\": true,\n      \"carryCap\": 6,\n      \"carryExpiryMonths\": 3\n    },\n    {\n      \"code\": \"CO\",\n      \"name\": \"Comp off\",\n      \"paid\": true,\n      \"annualDays\": 99,\n      \"allocation\": \"upfront\",\n      \"creditTiming\": \"month-start\",\n      \"prorate\": false,\n      \"halfDay\": true,\n      \"minDays\": 0.5,\n      \"maxDays\": 2,\n      \"noticeDays\": 0,\n      \"requireReason\": false,\n      \"reasonAboveDays\": 0,\n      \"sharedQuotaWith\": \"CL\",\n      \"documentAfterDays\": 0,\n      \"allowNegative\": false,\n      \"negativeLimit\": 0,\n      \"carryForward\": false,\n      \"carryCap\": 0,\n      \"carryExpiryMonths\": 3\n    }\n  ],\n  \"policyId\": {{policyA}},\n  \"id\": {{v1}},\n  \"editVersion\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [409]', () => pm.expect([409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.7 HR edits the policy: the next version (with a reason, effective later)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "draft"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Hotel staff leave\",\n  \"code\": \"{{codeA}}\",\n  \"description\": \"Synthetic test policy\",\n  \"effectiveFrom\": \"2027-04-01\",\n  \"status\": \"Active\",\n  \"reason\": \"CL raised to 15 days from April\",\n  \"companies\": [\n    \"DCH\"\n  ],\n  \"outlets\": [],\n  \"departments\": [],\n  \"designations\": [\n    \"STW\"\n  ],\n  \"employmentTypes\": [\n    \"PERM\"\n  ],\n  \"minServiceDays\": 0,\n  \"probationEligible\": false,\n  \"yearStartMonth\": 4,\n  \"weeklyOffDays\": [\n    0\n  ],\n  \"countHolidays\": false,\n  \"countWeeklyOffs\": false,\n  \"sandwich\": false,\n  \"approvalRoles\": [\n    \"head\",\n    \"hr\"\n  ],\n  \"types\": [\n    {\n      \"code\": \"CL\",\n      \"name\": \"Casual leave\",\n      \"paid\": true,\n      \"annualDays\": 15,\n      \"allocation\": \"monthly\",\n      \"creditTiming\": \"month-start\",\n      \"prorate\": true,\n      \"halfDay\": true,\n      \"minDays\": 0.5,\n      \"maxDays\": 3,\n      \"noticeDays\": 1,\n      \"requireReason\": true,\n      \"reasonAboveDays\": 2,\n      \"sharedQuotaWith\": \"\",\n      \"documentAfterDays\": 0,\n      \"allowNegative\": false,\n      \"negativeLimit\": 0,\n      \"carryForward\": true,\n      \"carryCap\": 6,\n      \"carryExpiryMonths\": 3\n    }\n  ],\n  \"policyId\": {{policyA}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('v2', j.id);",
+                  "pm.test('version 2 of the same policy', () => { pm.expect(j.version).to.eql(2); pm.expect(j.policyId).to.eql(pm.collectionVariables.get('policyA')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.8 Second Master admin approves version 2",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/{{v2}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "{{v2}}",
+                "approve"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('approved', () => pm.expect(j.approvalStatus).to.eql('Approved'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.9 Employee reads the history: both versions, version 1 unchanged",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{empToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "const mine = j.filter(p => p.policyId === pm.collectionVariables.get('policyA'));",
+                  "pm.test('two approved versions', () => pm.expect(mine.map(p => p.version)).to.eql([1, 2]));",
+                  "pm.test('version 1 still 12 days', () => pm.expect(mine[0].types[0].annualDays).to.eql(12));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.10 Master admin saves a draft and tries to approve it: refused (no one approves their own)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "draft"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Hotel staff leave\",\n  \"code\": \"{{codeB}}\",\n  \"description\": \"Synthetic test policy\",\n  \"effectiveFrom\": \"2026-04-01\",\n  \"status\": \"Active\",\n  \"reason\": \"\",\n  \"companies\": [\n    \"DCF\"\n  ],\n  \"outlets\": [],\n  \"departments\": [],\n  \"designations\": [],\n  \"employmentTypes\": [\n    \"PERM\"\n  ],\n  \"minServiceDays\": 0,\n  \"probationEligible\": false,\n  \"yearStartMonth\": 4,\n  \"weeklyOffDays\": [\n    0\n  ],\n  \"countHolidays\": false,\n  \"countWeeklyOffs\": false,\n  \"sandwich\": false,\n  \"approvalRoles\": [\n    \"head\",\n    \"hr\"\n  ],\n  \"types\": [\n    {\n      \"code\": \"CL\",\n      \"name\": \"Casual leave\",\n      \"paid\": true,\n      \"annualDays\": 12,\n      \"allocation\": \"monthly\",\n      \"creditTiming\": \"month-start\",\n      \"prorate\": true,\n      \"halfDay\": true,\n      \"minDays\": 0.5,\n      \"maxDays\": 3,\n      \"noticeDays\": 1,\n      \"requireReason\": true,\n      \"reasonAboveDays\": 2,\n      \"sharedQuotaWith\": \"\",\n      \"documentAfterDays\": 0,\n      \"allowNegative\": false,\n      \"negativeLimit\": 0,\n      \"carryForward\": true,\n      \"carryCap\": 6,\n      \"carryExpiryMonths\": 3\n    },\n    {\n      \"code\": \"CO\",\n      \"name\": \"Comp off\",\n      \"paid\": true,\n      \"annualDays\": 99,\n      \"allocation\": \"upfront\",\n      \"creditTiming\": \"month-start\",\n      \"prorate\": false,\n      \"halfDay\": true,\n      \"minDays\": 0.5,\n      \"maxDays\": 2,\n      \"noticeDays\": 0,\n      \"requireReason\": false,\n      \"reasonAboveDays\": 0,\n      \"sharedQuotaWith\": \"CL\",\n      \"documentAfterDays\": 0,\n      \"allowNegative\": false,\n      \"negativeLimit\": 0,\n      \"carryForward\": false,\n      \"carryCap\": 0,\n      \"carryExpiryMonths\": 3\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('vOwn', j.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.11 ... approve own draft: refused",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/{{vOwn}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "{{vOwn}}",
+                "approve"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [403]', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.12 Unknown outlet code and a General Manager approver: refused with the reasons",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "draft"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Hotel staff leave\",\n  \"code\": \"{{codeC}}\",\n  \"description\": \"Synthetic test policy\",\n  \"effectiveFrom\": \"2026-04-01\",\n  \"status\": \"Active\",\n  \"reason\": \"\",\n  \"companies\": [\n    \"DCH\"\n  ],\n  \"outlets\": [\n    \"NOPE\"\n  ],\n  \"departments\": [],\n  \"designations\": [\n    \"STW\"\n  ],\n  \"employmentTypes\": [\n    \"PERM\"\n  ],\n  \"minServiceDays\": 0,\n  \"probationEligible\": false,\n  \"yearStartMonth\": 4,\n  \"weeklyOffDays\": [\n    0\n  ],\n  \"countHolidays\": false,\n  \"countWeeklyOffs\": false,\n  \"sandwich\": false,\n  \"approvalRoles\": [\n    \"gm\"\n  ],\n  \"types\": [\n    {\n      \"code\": \"CL\",\n      \"name\": \"Casual leave\",\n      \"paid\": true,\n      \"annualDays\": 12,\n      \"allocation\": \"monthly\",\n      \"creditTiming\": \"month-start\",\n      \"prorate\": true,\n      \"halfDay\": true,\n      \"minDays\": 0.5,\n      \"maxDays\": 3,\n      \"noticeDays\": 1,\n      \"requireReason\": true,\n      \"reasonAboveDays\": 2,\n      \"sharedQuotaWith\": \"\",\n      \"documentAfterDays\": 0,\n      \"allowNegative\": false,\n      \"negativeLimit\": 0,\n      \"carryForward\": true,\n      \"carryCap\": 6,\n      \"carryExpiryMonths\": 3\n    },\n    {\n      \"code\": \"CO\",\n      \"name\": \"Comp off\",\n      \"paid\": true,\n      \"annualDays\": 99,\n      \"allocation\": \"upfront\",\n      \"creditTiming\": \"month-start\",\n      \"prorate\": false,\n      \"halfDay\": true,\n      \"minDays\": 0.5,\n      \"maxDays\": 2,\n      \"noticeDays\": 0,\n      \"requireReason\": false,\n      \"reasonAboveDays\": 0,\n      \"sharedQuotaWith\": \"CL\",\n      \"documentAfterDays\": 0,\n      \"allowNegative\": false,\n      \"negativeLimit\": 0,\n      \"carryForward\": false,\n      \"carryCap\": 0,\n      \"carryExpiryMonths\": 3\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [422]', () => pm.expect([422]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('both reasons', () => { const t = JSON.stringify(j); pm.expect(t).to.include('Unknown outlet code'); pm.expect(t).to.include('General Manager'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Two policies fit one person",
+      "item": [
+        {
+          "name": "2.1 HR saves a second policy that also fits Asha (by designation STW)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "draft"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Stewards leave\",\n  \"code\": \"{{codeD}}\",\n  \"description\": \"Synthetic test policy\",\n  \"effectiveFrom\": \"2026-04-01\",\n  \"status\": \"Active\",\n  \"reason\": \"\",\n  \"companies\": [],\n  \"outlets\": [],\n  \"departments\": [],\n  \"designations\": [\n    \"STW\"\n  ],\n  \"employmentTypes\": [],\n  \"minServiceDays\": 0,\n  \"probationEligible\": false,\n  \"yearStartMonth\": 4,\n  \"weeklyOffDays\": [\n    0\n  ],\n  \"countHolidays\": false,\n  \"countWeeklyOffs\": false,\n  \"sandwich\": false,\n  \"approvalRoles\": [\n    \"head\",\n    \"hr\"\n  ],\n  \"types\": [\n    {\n      \"code\": \"CL\",\n      \"name\": \"Casual leave\",\n      \"paid\": true,\n      \"annualDays\": 12,\n      \"allocation\": \"monthly\",\n      \"creditTiming\": \"month-start\",\n      \"prorate\": true,\n      \"halfDay\": true,\n      \"minDays\": 0.5,\n      \"maxDays\": 3,\n      \"noticeDays\": 1,\n      \"requireReason\": true,\n      \"reasonAboveDays\": 2,\n      \"sharedQuotaWith\": \"\",\n      \"documentAfterDays\": 0,\n      \"allowNegative\": false,\n      \"negativeLimit\": 0,\n      \"carryForward\": true,\n      \"carryCap\": 6,\n      \"carryExpiryMonths\": 3\n    },\n    {\n      \"code\": \"CO\",\n      \"name\": \"Comp off\",\n      \"paid\": true,\n      \"annualDays\": 99,\n      \"allocation\": \"upfront\",\n      \"creditTiming\": \"month-start\",\n      \"prorate\": false,\n      \"halfDay\": true,\n      \"minDays\": 0.5,\n      \"maxDays\": 2,\n      \"noticeDays\": 0,\n      \"requireReason\": false,\n      \"reasonAboveDays\": 0,\n      \"sharedQuotaWith\": \"CL\",\n      \"documentAfterDays\": 0,\n      \"allowNegative\": false,\n      \"negativeLimit\": 0,\n      \"carryForward\": false,\n      \"carryCap\": 0,\n      \"carryExpiryMonths\": 3\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('vD', j.id); pm.collectionVariables.set('policyD', j.policyId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2 Master admin approves it",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/{{vD}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "{{vD}}",
+                "approve"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3 Two policies fit Asha: none applies until HR chooses",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/for-person/{{personRid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "for-person",
+                "{{personRid}}"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{empToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('at least two fit', () => pm.expect(j.matches.length).to.be.at.least(2));",
+                  "// a first run: nothing chosen yet; a re-run on the same database: the earlier choice applies, never the new policy by itself",
+                  "pm.test('HR must choose', () => { if (j.policy === null) pm.expect(j.problem).to.include('HR must choose'); else pm.expect(j.policy.policyId).to.not.eql(pm.collectionVariables.get('policyD')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.4 The employee tries to choose: refused",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policy-assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policy-assignments"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{empToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"personRid\": {{personRid}},\n  \"policyId\": {{policyD}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [403]', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.5 HR chooses the stewards policy for Asha",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policy-assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policy-assignments"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"personRid\": {{personRid}},\n  \"policyId\": {{policyD}},\n  \"reason\": \"Works as a steward\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('chosen', () => pm.expect(j.policyId).to.eql(pm.collectionVariables.get('policyD')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.6 Now one policy applies to Asha",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/leave/policies/for-person/{{personRid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leave",
+                "policies",
+                "for-person",
+                "{{personRid}}"
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('the chosen one', () => { pm.expect(j.policy.policyId).to.eql(pm.collectionVariables.get('policyD')); pm.expect(j.problem).to.eql(null); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.7 Audit: every save, approval and choice",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/audit?resource=leave-policies&size=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "audit"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "leave-policies"
+                },
+                {
+                  "key": "size",
+                  "value": "50"
+                }
+              ]
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "const acts = j.items.map(a => a.action);",
+                  "pm.test('drafts and approvals logged', () => { pm.expect(acts).to.include('create'); pm.expect(acts).to.include('approve'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "stamp",
+      "value": ""
+    }
+  ]
+}

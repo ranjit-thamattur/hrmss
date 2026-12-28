@@ -180,6 +180,47 @@ class SetupGoLive(Base):
     cancel_reason: Mapped[str | None] = mapped_column(Text)
 
 
+class LeavePolicyVersion(Base):
+    """A leave policy, one row per version (PEAKHRMS-254). HR saves a draft; a Master admin who did not edit it
+    approves it. An approved version never changes: an edit makes the next version. `rules` holds the screen's
+    policy fields (scope by codes, counting, approval levels, leave types with their quotas)."""
+    __tablename__ = "leave_policy_versions"
+    __table_args__ = (UniqueConstraint("client_id", "policy_id", "version", name="uq_leave_policy_versions_version"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    policy_id: Mapped[int] = mapped_column(Integer, index=True)  # the same for every version of one policy
+    version: Mapped[int] = mapped_column(Integer)
+    code: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    effective_from: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(10), default="Active")  # Active | Inactive
+    approval_status: Mapped[str] = mapped_column(String(10), default="Draft")  # Draft | Approved
+    rules: Mapped[Any] = mapped_column(JSON)
+    reason: Mapped[str | None] = mapped_column(Text)
+    edit_version: Mapped[int] = mapped_column(Integer, default=1)  # a draft edit must send the one it read (409 otherwise)
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    edited_by: Mapped[str] = mapped_column(String(200))
+    edited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    approved_by: Mapped[str | None] = mapped_column(String(200))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LeavePolicyAssignment(Base):
+    """HR's choice of policy for one person when two approved policies fit them (PEAKHRMS-254). The current choice
+    has no ended_at; a new choice ends the old one, which is kept. Leave requests keep the policy version they used."""
+    __tablename__ = "leave_policy_assignments"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    person_rid: Mapped[int] = mapped_column(Integer, index=True)
+    policy_id: Mapped[int] = mapped_column(Integer)
+    assigned_by: Mapped[str] = mapped_column(String(200))
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    reason: Mapped[str | None] = mapped_column(Text)
+    ended_by: Mapped[str | None] = mapped_column(String(200))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
 # ---------------------------------------------------------------- catalogue entities (generated)
 
 class MasterItem(Base):

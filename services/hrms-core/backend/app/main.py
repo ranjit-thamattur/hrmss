@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .client_package import get_client_package
 from .config import get_settings
-from .routers import auth, branding, first_run, review, setup, users, wizard
+from .routers import auth, branding, first_run, leave, review, setup, users, wizard
 
 settings = get_settings()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -38,6 +38,7 @@ def create_app() -> FastAPI:
     for r in setup.routers:
         app.include_router(r)
     app.include_router(users.router)
+    app.include_router(leave.router)
     pkg = get_client_package()
     for r in getattr(pkg, "ROUTERS", []) if pkg else []:
         app.include_router(r)

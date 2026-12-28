@@ -393,7 +393,8 @@ SPECS_LIST: list[Spec] = [
 SPECS: dict[str, Spec] = {s.key: s for s in SPECS_LIST}
 
 # Resources that are not entity specs but are permission-checked
-EXTRA_RESOURCES = ("users", "audit", "changes", "employee", "client", "setup")
+EXTRA_RESOURCES = ("users", "audit", "changes", "employee", "client", "setup",
+                   "leave-policies", "leave-policy-assignments")  # PEAKHRMS-254
 
 
 def check_catalogue() -> list[str]:
