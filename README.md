@@ -1,12 +1,16 @@
 # Peak HRMS
 
+## PEAKHRMS-257 to 260 frontend retest
+
+Step 9 checks joining dates and minimum age, Step 7 prevents repeated holiday dates and Step 10 lists existing duplicates. Attendance blocks unverified L marks for HR review. HR can record opening carry with a reason under Leave → Balances. See the [frontend checks and handoff](services/hrms-core/frontend/README.md#frontend-fixes-for-peakhrms-257-to-260).
+
 ## PEAKHRMS-238 biometric attendance codes
 
 Single-day and date-range imports recognise A, L, H, N, J and X. HR can review J and X under **Attendance → View exceptions**. Time-only overnight pairs stay blocked pending confirmation. See the [code table and import walkthrough](services/hrms-core/frontend/README.md#biometric-codes-and-hr-review).
 
 ## PEAKHRMS-249 employee date of birth
 
-**Company setup → Step 9** and **Employee directory → Add employee** now flag a future date of birth immediately. The same check applies to edits and CSV import. Dates from 1 January 1900 through today are accepted. See the [frontend retest steps](services/hrms-core/frontend/README.md#employee-birth-date-validation).
+**Company setup → Step 9** and **Employee directory → Add employee** now flag a future date of birth immediately. The same check applies to edits and CSV import. DOB must be on or after 1 January 1900. Employees must be at least 18 today and when joining.
 
 ## PEAKHRMS-248 employment types
 

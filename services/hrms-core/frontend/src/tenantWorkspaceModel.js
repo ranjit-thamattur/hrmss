@@ -21,10 +21,16 @@ export function tenantEmployees(client, setup, workspace) {
     designation: record.designation_code,
     grade: record.grade_code || '', employmentType: employeeType(setup, record).label,
     email: record.email || '', phone: record.phone || '', joined: record.date_of_joining || '',
+    leavingDate: record.date_of_leaving || '',
     date_of_birth: record.date_of_birth || '', gender: record.gender || '',
     salary: Number(record.monthly_gross || 0), status: 'Active',
   }));
-  return [...imported, ...workspace.people].map(person => ({ ...person, status: workspace.exits.some(exit => exit.employee === person.id && exit.status === 'Settled') ? 'Exited' : person.status }));
+  const exits = new Map(workspace.exits.filter(exit => exit.status !== 'Cancelled').map(exit => [exit.employee, exit]));
+  return [...imported, ...workspace.people].map(person => {
+    const exit = exits.get(person.id);
+    return { ...person, leavingDate: exit?.lastDay || person.leavingDate || person.lastDay || '',
+      status: exit?.status === 'Settled' ? 'Exited' : person.status };
+  });
 }
 
 export function canLinkHrEmployee(person) {

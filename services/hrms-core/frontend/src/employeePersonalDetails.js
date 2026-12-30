@@ -31,11 +31,38 @@ export function birthDateProblem(value, today = localToday()) {
   return '';
 }
 
+// UTC calendar arithmetic moves a leap-day birthday to 1 March in a non-leap year.
+function eighteenthBirthday(dob) {
+  const [year, month, day] = dob.split('-').map(Number);
+  return new Date(Date.UTC(year + 18, month - 1, day)).toISOString().slice(0, 10);
+}
+
+export function employeeBirthDateProblem(value, today = localToday()) {
+  const problem = birthDateProblem(value, today);
+  const dob = normaliseBirthDate(value);
+  if (problem || !dob) return problem;
+  return eighteenthBirthday(dob) > today
+    ? 'Date of birth ' + dob + ': this person is under 18, the minimum working age.' : '';
+}
+
+export function joiningDateProblem(join, birth, today = localToday()) {
+  if (!join) return '';
+  if (normaliseBirthDate(join) !== join) return 'Enter a valid joining date (YYYY-MM-DD).';
+  if (join < '1950-01-01') return 'Joining date ' + join + ' is before 1950. Check the date.';
+  const dob = normaliseBirthDate(birth);
+  if (dob && !employeeBirthDateProblem(dob, today) && join < eighteenthBirthday(dob)) {
+    return 'Joining date ' + join + ' is before this person turned 18 (date of birth ' + dob + '). Check both dates.';
+  }
+  return '';
+}
+
 export function employeePersonalIssues(record) {
   const issues = [];
   const labels = { first_name: 'First name', last_name: 'Last name', date_of_birth: 'Date of birth', gender: 'Gender', phone: 'Phone' };
   for (const column of PERSONAL_FIELDS) if (!String(record[column] || '').trim()) issues.push({ column, problem: `${labels[column]} is required.` });
-  const dobProblem = birthDateProblem(record.date_of_birth);
+  const dobProblem = employeeBirthDateProblem(record.date_of_birth);
+  const joinProblem = joiningDateProblem(record.date_of_joining, record.date_of_birth);
+  if (joinProblem) issues.push({ column: 'date_of_joining', problem: joinProblem });
   if (dobProblem) issues.push({ column: 'date_of_birth', problem: dobProblem });
   if (record.gender && !GENDERS.some(option => option.value === record.gender)) issues.push({ column: 'gender', problem: 'Gender must be exactly female, male or other (lowercase).' });
   if (record.phone && (!/^\+?[\d ()-]{7,20}$/.test(record.phone) || !/^\d{7,15}$/.test(String(record.phone).replace(/\D/g, '')))) issues.push({ column: 'phone', problem: 'Enter a valid phone number with 7 to 15 digits.' });
@@ -47,6 +74,7 @@ export function personalDetailFields(record = {}) {
     { name: 'first_name', label: 'First name', value: record.first_name, required: true },
     { name: 'last_name', label: 'Last name', value: record.last_name, required: true },
     { name: 'date_of_birth', label: 'Date of birth', type: 'date', value: normaliseBirthDate(record.date_of_birth), required: true },
+    { name: 'date_of_joining', label: 'Joining date', type: 'date', value: record.date_of_joining, required: Boolean(record.date_of_joining) },
     { name: 'gender', label: 'Gender', type: 'select', value: record.gender, required: true, options: [{ value: '', label: 'Select gender' }, ...GENDERS] },
     { name: 'phone', label: 'Phone', type: 'tel', value: record.phone, required: true },
   ];
@@ -58,7 +86,8 @@ export function updateEmployeePersonalDetails(setup, employeeNumber, values) {
   const record = records.find(item => item.employee_number === employeeNumber);
   if (!record) throw new Error('This employee is no longer available. Reopen the form.');
   const details = Object.fromEntries(PERSONAL_FIELDS.map(key => [key, String(values[key] || '').trim()]));
-  const issues = employeePersonalIssues(details);
+  if (Object.hasOwn(values, 'date_of_joining')) details.date_of_joining = values.date_of_joining;
+  const issues = employeePersonalIssues({ ...record, ...details });
   if (issues.length) throw new Error(issues.map(item => item.problem).join(' '));
   details.date_of_birth = normaliseBirthDate(details.date_of_birth);
   const updated = { ...record, ...details };

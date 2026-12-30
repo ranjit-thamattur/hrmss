@@ -18,6 +18,17 @@ From the repository root, run `npm ci --prefix services/hrms-core/frontend`, the
 
 For leave, HR drafts the policy, the master admin approves it, and an eligible employee can apply against their available balance. Current and future requests follow the policy approval route. To report missed leave, an employee opens **Apply for leave**, selects past dates, explains the late application and submits it to HR. Attendance and leave use tenant-specific browser storage. Device sync, backend persistence and interpretation of ambiguous biometric punches remain pending.
 
+## Frontend fixes for PEAKHRMS-257 to 260
+
+Use the existing tenant workspace. A Master admin can check company setup. Use the HR Manager role for attendance and leave. The setup screens can use the configured API. Attendance imports and opening balances still save in the current browser and download JSON.
+
+| Ticket | How to retest | Expected result |
+| --- | --- | --- |
+| 257 | Go to **Company setup → Step 9 → Add employee**. Try DOB `2015-01-01` with joining date `1920-05-01`. Then try DOB `2004-02-29` with joining date `2022-02-28`, followed by `2022-03-01`. Repeat in **Edit details** and CSV. | The first pair shows the under-18 and pre-1950 errors. The second start is one day too early. The third passes. Changing either date checks the pair again. Invalid CSV rows stay out of the ready list. |
+| 258 | In **Step 7 → Holiday calendar** add 26 Jan 2027 twice. Try the same day under a different name and re-import an identical Excel file. For a previously saved calendar with repeated dates, open **Step 10 → Holidays and shifts**. | Manual duplicates are refused. Excel skips identical rows and blocks conflicting names or types before adding anything. Copy last year fills only missing dates and skips impossible leap dates. All repeated dates appear together in Steps 7 and 10. Follow **Fix now**, remove the extra entries and check again. |
+| 259 | In **Attendance → Import attendance**, compare an L for a current employee with an L for a colleague whose last working day is the import date. Also try a range spanning that date. | **HR review** lists blocked L records separately, including those beyond the first 100 preview rows. Correct the source or exit record and upload again, or choose to skip blocked rows. The confirmed L can be imported. An L never updates the employee's job. |
+| 260 | Open **Leave → Balances → Record opening carry**. Select an employee covered by an approved, effective policy with carry-forward enabled. Enter days within the cap and a reason. Choose **Download JSON**, refresh and try to record it again. | The dialog stays open for invalid input. The first valid save creates one adjustment. A second entry for the same employee, shared quota and leave year is blocked. The policy's expiry still determines whether the carry adds to the available balance. Without an eligible type, saving is disabled. |
+
 ### Labels and fixes to check in the demo
 
 | Screen or label | What HR or the employee sees |
@@ -37,7 +48,7 @@ In **HR Manager → Attendance → Import attendance**, choose **Single day** or
 | Mark | Attendance register | What HR should check |
 |---|---|---|
 | A | Non-working day | The export does not distinguish absence, a weekly off or a holiday. |
-| L | Employment ended | This records the day's mark only. The employee profile stays unchanged. |
+| L | Employment ended | Requires a recorded leaving date on or before this day. Otherwise HR must review the blocked row. The import leaves the employee profile unchanged. |
 | H | Half day | Any actual punch is kept. No standard shift length is assumed. |
 | N | Not yet employed | If a joining date is recorded, this day must precede it. |
 | J | Present | The employee worked before biometric registration. Review with HR. |
@@ -46,8 +57,8 @@ In **HR Manager → Attendance → Import attendance**, choose **Single day** or
 **Reading the preview**
 
 1. The importer accepts one code in either cell or the same code twice, ignoring case and surrounding spaces. Blank pairs create no row. A normal increasing time pair still records elapsed hours.
-2. **HR review** means the row can be saved. H, J and X can preserve a single recorded time. For example, `X / 04:37` keeps the OUT time only. All marked rows have blank elapsed hours. J and X count as people present in the daily view. They do not assign full-day pay or working-day credit.
-3. **Blocked rows** include a punch beside A, L or N, a joining-date conflict, different marks in the same pair, unknown marks, ordinary incomplete punches, duplicate employee/date records or an unknown or inactive employee. Fix the source and re-upload, or explicitly skip blocked rows when valid rows exist. The preview shows the first 100 rows and validates the entire selection.
+2. **J and X** can be saved for HR review. An unverified L is blocked. H, J and X can preserve a single recorded time. For example, `X / 04:37` keeps the OUT time only. All marked rows have blank elapsed hours. J and X count as people present in the daily view. They do not assign full-day pay or working-day credit.
+3. **Blocked rows** include a punch beside A, L or N, a joining-date conflict, different marks in the same pair, unknown marks, ordinary incomplete punches, duplicate employee/date records or an unknown employee. Inactive employees are blocked except for an L supported by a leaving date. Fix the source and re-upload, or explicitly skip blocked rows when valid rows exist. The preview shows the first 100 rows and validates the entire selection.
 4. Use **Download JSON** to save locally. For J and X, select the date in the register and open **View exceptions → Review**. Check the actual record, enter a reason and save to confirm it or correct it. The HR decision clears that code alert. A separate conflict such as approved leave can remain.
 5. On reimport, HR must approve a change from J to X even though both map to Present. The original mark remains in correction history. A matching reimport skips the row.
 
@@ -215,7 +226,7 @@ Use Add employee or Download template -> upload CSV -> correct errors -> import 
 
 DOB accepts YYYY-MM-DD and CSV DD-MM-YYYY and stores ISO. Gender labels Female/Male/Other save exactly **female/male/other**; CSV Female/F/M is rejected. Required values and errors are checked per row. Edit row offers required personal controls and revalidates the staged file; final import rechecks again. Invalid batches do not partially create employees. Existing numbering/idempotency remain. Test fixtures never seed the runtime workspace.
 
-Employees added displays DOB/gender/phone and offers Edit details for personal backfill. Employee number, job/company/outlet/department/designation, joining date, imported count and source identity stay unchanged. Old DOB/gender is not fabricated. Existing inactive job assignments can remain during personal backfill.
+Employees added displays DOB, gender and phone. Edit details lets HR correct personal details and joining date. Employee number, company, outlet, department, designation, imported count and source identity stay unchanged. Old DOB/gender is not fabricated. Existing inactive job assignments can remain during personal backfill.
 
 Both entry paths store personal fields directly in **companySetup.employeeImport.importedRecords[]**, alongside names, phone and job codes. They are not placed in a separate demographics block. Example inner record:
 
@@ -279,7 +290,7 @@ The exact selected snapshot passed **78 tenant tests, 0 failed/skipped**, includ
 
 ### Values and export contract
 
-- **date_of_birth** accepts real calendar dates from **1 January 1900 through today**, inclusive. The picker uses the browser's local date. CSV accepts **YYYY-MM-DD** or **DD-MM-YYYY** and rejects slash formats. Saved records and exports use **YYYY-MM-DD**. See [employee birth date validation](#employee-birth-date-validation).
+- **date_of_birth** must be on or after **1 January 1900** and the employee must be at least 18 today. **date_of_joining** uses **YYYY-MM-DD** and must be on or after both 1 January 1950 and the employee’s 18th birthday. The picker uses the browser's local date. CSV accepts **YYYY-MM-DD** or **DD-MM-YYYY** and rejects slash formats. Saved records and exports use **YYYY-MM-DD**. See [frontend retest steps](#frontend-fixes-for-peakhrms-257-to-260).
 - **gender**: the dropdown displays **Female / Male / Other** and stores exactly **female / male / other**. CSV values must already use those lowercase strings. Values such as **Female**, **F**, **M** and unknown labels generate a row-level gender error; they are not silently converted.
 - **phone** is required and keeps the existing permissive country-independent formatting, with an additional check that it contains 7 to 15 actual digits; punctuation-only values are rejected. No phone verification/OTP is sent. First/last names must be non-empty after trimming.
 
@@ -324,7 +335,7 @@ For custom names the wizard uppercases the name, keeps ASCII letters and digits,
 
 **Server handoff for Aryu** — With the API connected, check and save an employee who joined before the employment type was created. Verify the employee's job points to the intended type in PostgreSQL. Repeat the Company-Setup Postman run with a typed employee. The frontend preserves the joining date. Server-side effective dating and job persistence need separate verification.
 
-**Employees added** shows DOB, gender, phone and employment type and offers **Edit details**. This updates the five personal fields and optional employment type while preserving employee number, company, outlet, department, designation, joining date, numbering, imported count and existing source identity. It supports filling old records without re-importing/reassigning them, including records whose department is now inactive. Existing DOB/gender values are never invented or backfilled automatically. Old incomplete records remain saved; **Step 10 -> Employee personal details** lists problems and links back to Step 9 until they are corrected. Step 9 completion also requires valid personal fields. Existing repeat-import and atomic-batch protections remain.
+**Employees added** shows DOB, gender, phone and employment type and offers **Edit details**. This updates the five personal fields, joining date and optional employment type while preserving employee number, company, outlet, department, designation, numbering, imported count and existing source identity. It supports filling old records without re-importing/reassigning them, including records whose department is now inactive. Existing DOB/gender values are never invented or backfilled automatically. Old incomplete records remain saved; **Step 10 -> Employee personal details** lists problems and links back to Step 9 until they are corrected. Step 9 completion also requires valid personal fields. Existing repeat-import and atomic-batch protections remain.
 
 Files: new **src/employeePersonalDetails.js** (shared fields, strict dates/enum/phone checks and immutable personal backfill); changes in **src/SingleEmployeeDialog.jsx**, **src/tenantImport.js**, **src/TenantOnboarding.jsx** and **src/tenantWorkspaceModel.js**. Existing regression fixtures/helpers now supply the required fields; added **tests/employee-personal-details.test.mjs** and valid/invalid **tests/fixtures/employees-personal-*.csv** examples. Fixture data is for explicit testing only and never seeds Hotel Vivek.
 
@@ -579,6 +590,39 @@ The separate frontend-alignment companion embeds its data and SVG renderer, so i
 
 ## Change log
 
+### 2026-12-30 — Company setup, attendance and leave
+
+Based on Aryu’s `3f5e03a`. These fixes change frontend validation and rendering only. No new dependencies, API endpoints, migrations or changes to the attendance storage version are required.
+
+#### PEAKHRMS-257 — Check joining dates before Step 10
+
+- `src/employeePersonalDetails.js` now checks DOB and joining date together. The minimum joining date is 1 January 1950. Employees must be at least 18 today and on their joining date. A person born on 29 February turns 18 on 1 March in a non-leap year. Dates are compared as calendar days. The browser supplies today's date. The server remains authoritative on save.
+- `src/SingleEmployeeDialog.jsx`, `src/TenantOnboarding.jsx` and `src/tenantImport.js` use these rules in Step 9, the directory, CSV validation, row corrections and setup review. Edit details can correct the joining date while retaining the employee number and job assignment. No automatic edits to saved people.
+
+#### PEAKHRMS-258 — One holiday per calendar date
+
+- `src/holidayCalendarImport.js` compares dates in the current setup calendar, including older display dates. `src/TenantOnboarding.jsx` uses ISO dates for new entries. Manual entry, Excel import and Copy last year all prevent duplicates. Existing repeats are reported together and remain available for manual cleanup.
+- Step 7 stays incomplete and Step 10 links back to it. `src/BackendSetupPanel.jsx` disables server check, save and launch while duplicates remain. Loading a saved setup remains available.
+
+#### PEAKHRMS-259 — Review unconfirmed employment endings
+
+- `src/tenantWorkspaceModel.js` carries the last working day from the employee's non-cancelled exit into the attendance directory. `src/features/attendance-leave/model.js` checks each L against its own attendance date. A missing, invalid, cancelled or later exit cannot justify the mark. A settled exit with a matching date is allowed even when the employee is listed as Exited.
+- `src/features/attendance-leave/AttendanceLeave.jsx` separates blocked L rows from the J and X alerts that HR can review after import. Older saved L records without supporting dates appear in exceptions and are preserved. PEAKHRMS-255 must enforce the same rule on the server. Overnight punch interpretation remains pending.
+
+#### PEAKHRMS-260 — Restore the opening carry dialog
+
+- Removed the undefined missed-leave reference in `AttendanceLeave.jsx`. HR sees eligible quota owners, a required reason and the policy cap. Switching employee clears the previous person's amount and reason. `model.js` also rejects blank amounts and whitespace-only reasons. The browser stores the adjustment and downloads the JSON. No previous-year records are fetched.
+
+#### Verification
+
+- Run `npm test` and `npm run build` from `services/hrms-core/frontend`. The branch contains 140 frontend tests. The local development suite passed all 147, including seven additional local-only tests. Regression tests cover employee dates, holiday conflicts, Excel L marks, carry validation and dialog rendering in `tests/employee-personal-details.test.mjs`, `tests/holiday-calendar.test.mjs`, `tests/attendance-excel.test.mjs`, `tests/attendance-leave.test.mjs` and `tests/opening-carry.test.mjs`.
+- Isolated Chrome sessions verified add, edit and CSV errors, manual and Excel holiday conflicts and both repeated dates in Step 10. Single-day and two-day imports covered 13 employees. Of 26 rows, 25 saved to an empty register including one supported L. The unsupported L was excluded. A repeat against existing records skipped 25 without overwriting them.
+- Recorded opening carry for all 13 employees and checked each downloaded employee ID, amount and reason. Verified required reason, cap and repeat submission after refresh. The production build passed with the ExcelJS chunk size advisory. No demo controls or fixture identifiers were found in the build. No live API, database or hosted QA changes were tested.
+- A second two-day browser check used 13 employees with 24 existing employee/date records. Of 26 incoming rows, HR skipped two blocked L marks (one missing exit and one day before the exit). The L on the actual leaving date was valid. Leaving all replacement boxes clear preserved the 24 existing records.
+- On the Balances screen, a policy without carry-forward correctly disabled entry. With a five-day cap, a blank reason and six days were refused. Adding two days to a 12-day balance showed 14 after refresh and a second entry was refused.
+
+**Handoff to Aryu** — The frontend checks use the same age and date boundaries as `3f5e03a`. Recheck Step 10 against your configured API. For PEAKHRMS-255, validate every L against the authoritative leaving date, even when the browser preview was valid. For leave integration, enforce the quota owner, leave year, cap, reason and duplicate checks on the server. See [attendance and leave handoff](ATTENDANCE_LEAVE_HANDOFF.md).
+
 ### 2026-12-24 — PEAKHRMS-238 biometric codes in single-day and bulk imports
 
 - **Attendance → Import attendance.** `src/features/attendance-leave/excel.js` reads Gerald's six marks on either side of an IN/OUT pair. The preview distinguishes blocked records from J and X entries that HR can save and review. See [Biometric codes and HR review](#biometric-codes-and-hr-review) for the mapping, examples and pending overnight decision.
@@ -595,7 +639,7 @@ Previously a future birth date could reach Step 10 before the server rejected th
 **How to retest**
 
 1. In **Company setup → Step 9 → Add employee**, enter tomorrow's date. Expect “Date of birth cannot be in the future.” The form stays open and keeps the other fields. Repeat in **Employee directory → Add employee**.
-2. Try **31 December 1899**. Expect a message stating that the earliest allowed date is 1 January 1900. Both 1 January 1900 and today pass the DOB check. Correct the value and save. Reopen **Edit details** to verify it.
+2. Try **31 December 1899**. Expect a message stating that the earliest allowed date is 1 January 1900. The original calendar check included both endpoints. The minimum-age rule introduced on 30 December now rejects a DOB of today. Correct the value and save. Reopen **Edit details** to verify it.
 3. Import a CSV with a future DOB in either supported format. Check that the row reports a `date_of_birth` issue. Use **Edit row** to correct it and revalidate before importing.
 
 **Scope.** This is frontend validation. The server independently checks its own calendar date, which may differ near midnight in another time zone. There is no new minimum employment age or joining-date rule. The API payload, dependencies and database are unchanged by this fix.

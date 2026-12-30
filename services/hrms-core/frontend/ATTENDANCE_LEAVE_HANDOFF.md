@@ -89,6 +89,8 @@ Open **Import attendance**. **Single day** uses the register date. **Date range*
 
 The workbook stays local. E. Code must match an active employee code in scope exactly. Complete increasing time pairs become Present. Both blanks are ignored. Legacy six-column Attendance workbooks are also accepted. Range imports group validated employee/date records in one local batch and JSON download. `batch.dateFrom` and `batch.dateTo` describe the selected period, and `batch.dates` lists the submitted dates. Single-day imports use `batch.date`. Missing days create no rows.
 
+**PEAKHRMS-259 and the PEAKHRMS-255 server import** — Verify L against the recorded last working day for each employee and attendance date. Require a non-cancelled leaving date on or before the row date, including settled exits. An active employee with no such date gets a blocking HR review item in single-day and range previews. Exclude blocked records from writes. J and X remain saveable review alerts. The frontend uses the workspace exit record and keeps the date in its browser directory snapshot. The server must verify its own employee data when the import endpoint is implemented.
+
 For PEAKHRMS-238, each marked record carries an optional `biometricCode` (A, L, H, N, J or X), a readable `status` and `hours: null`. H, J and X retain any real single punch. J and X use Present with separate code-based review alerts. Use the code when comparing records, even if the status is unchanged. A correction that changes the status or punches retains the original mark in `corrections[].before.biometricCode`. No employee or pay data is changed.
 
 - Limit: 5 MB / 5000 records. The preview displays the first 100 rows but validates all rows.
@@ -125,7 +127,7 @@ Policies are empty initially; HR must create one. Form defaults are editable dem
 - Allocations use the selected leave year and service eligibility. Upfront can prorate by eligible calendar days. Monthly can credit at month start/end and prorate eligible portions of a month.
 - Current allocations are not a forecast of future accrual. A future leave year cannot borrow current-year allowance. Paid applications with no available allocation need the configured negative allowance; unpaid applications have no entitlement balance.
 - Pending applications reserve balance. Final approval moves pending to used; rejection/withdrawal releases pending days. Used/pending remain linked to the policy ID and type across versions in the applicable leave year.
-- No previous-year balance is invented. HR can record an opening carry amount once per employee/quota/year, with reason, subject to policy cap and expiry.
+- Under **Leave → Balances → Record opening carry**, HR can enter an agreed amount once per employee, quota and leave year. An effective carry-enabled policy, days within the cap and a reason are required. Shared types use their quota owner. Download JSON saves the browser adjustment. Policy expiry still applies. No previous-year balance is inferred.
 - Holiday calculations use the group setup's flat holiday list; per-outlet calendar assignment, rotational rosters and statutory validation require the future agreed backend contract.
 
 ## Application and approval

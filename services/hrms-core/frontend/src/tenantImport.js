@@ -63,7 +63,6 @@ export function validateEmployeeCsv(text, setup) {
     }
     for (const issue of employeePersonalIssues(record)) fail(issue.column, issue.problem);
     if (record.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.email)) fail('email', 'Enter a valid email address.');
-    if (record.date_of_joining && (!/^\d{4}-\d{2}-\d{2}$/.test(record.date_of_joining) || Number.isNaN(Date.parse(record.date_of_joining)) || new Date(record.date_of_joining).toISOString().slice(0, 10) !== record.date_of_joining)) fail('date_of_joining', 'Enter a valid joining date (YYYY-MM-DD).');
     const entity = setup.entities.find(item => item.code === record.legal_entity_code);
     if (!entity) fail('legal_entity_code', 'Company code is not in this group.');
     if (!setup.outlets.some(item => item.code === record.location_code && item.entity === entity?.id && item.status !== 'Inactive')) fail('location_code', 'Outlet is missing, inactive or belongs to a different company.');

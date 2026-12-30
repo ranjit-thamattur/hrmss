@@ -283,6 +283,7 @@ function ImportDialog({ people, state, selectedDate, today, timezone, onClose, o
     setSaveError('');
   }
   const validRows = rows.filter(row => !row.issues.length);
+  const blockedExits = rows.filter(row => row.biometricCode === 'L' && row.issues.length);
   const flagged = validRows.filter(row => BIOMETRIC_CODES[row.biometricCode]?.review).length;
   const savedRecords = new Map(state.attendance.map(row => [row.employee + '|' + row.date, row]));
   const differences = [];
@@ -327,6 +328,10 @@ function ImportDialog({ people, state, selectedDate, today, timezone, onClose, o
       {rows.length > 0 && <><div className="al-import-stats"><span><strong>{rows.length}</strong> rows</span>
         {mode === 'range' && <span><strong>{new Set(rows.map(row => row.date)).size}</strong> dates in preview</span>}
         <span><strong>{errors}</strong> blocked rows</span><span><strong>{existing}</strong> existing employee/date records</span>{flagged > 0 && <span><strong>{flagged}</strong> marked J or X for HR review</span>}<span>{file.name}</span></div>
+      {blockedExits.length > 0 && <details open><summary>HR review · {blockedExits.length} blocked L records</summary>
+        <p>Check the employee’s last working day before importing again. Blocked rows cannot be saved.</p>
+        <ul>{blockedExits.map((row, index) => <li key={index}>{row.employeeCode} · {row.date} · {row.issues.join('; ')}</li>)}</ul>
+      </details>}
       {differences.length > 0 && <section><h3>Review {differences.length} changed {differences.length === 1 ? 'record' : 'records'}</h3><p>Select each change HR approves. Unselected records keep their saved values.</p>
     <Table headers={['Employee code', 'Date', 'Saved', 'Incoming file', 'HR decision']}>{differences.map(({ saved, incoming, fields, token }) =>
       <tr key={token}><td>{incoming.employeeCode}</td><td>{incoming.date}</td><td><DifferenceValues row={saved} fields={fields} /></td><td><DifferenceValues row={incoming} fields={fields} /></td>
@@ -379,7 +384,7 @@ export function AttendanceLeaveWorkspace({ client, setup, people: sourcePeople, 
     setError('');
     try {
       const result = create();
-      const directory = people.map(({ id, code, name, entity, outlet, outletName, department, designation, joined, status, employmentType }) => ({ id, code, name, entity, outlet, outletName, department, designation, joined, status, employmentType }));
+      const directory = people.map(({ id, code, name, entity, outlet, outletName, department, designation, joined, leavingDate, status, employmentType }) => ({ id, code, name, entity, outlet, outletName, department, designation, joined, leavingDate, status, employmentType }));
       const next = { ...result.state, directory };
       commit(next);
       setModal(null);
@@ -482,13 +487,49 @@ function AttendanceDetails({ row, person, actor, onClose, onSave }) {
   const set = (key, value) => setValues(current => ({ ...current, [key]: value }));
   return <Dialog title="Attendance record" subtitle={(person?.name || row.employeeCode) + ' · ' + humanDate(row.date)} onClose={onClose}><form onSubmit={event => { event.preventDefault(); const problem = onSave(values, reason); if (problem) setError(problem); }}><div className="al-dialog-body"><ErrorBox>{error}</ErrorBox>{row.biometricCode && <p className="al-note"><AttendanceStatus row={row} />{BIOMETRIC_CODES[row.biometricCode]?.review && row.source === 'Excel import' && actor.role === 'hr' && ' Check the record, enter a correction reason and save to confirm or correct it.'}</p>}<div className="al-form-grid"><Select label="Attendance status" disabled={actor.role !== 'hr'} value={values.status} onChange={value => set('status', value)} options={ATTENDANCE_STATUSES} /><p>Source: {row.source}</p><Field label="Check-in date & time" type="datetime-local" disabled={actor.role !== 'hr'} value={values.checkIn} onChange={event => set('checkIn', event.target.value)} /><Field label="Check-out date & time" type="datetime-local" disabled={actor.role !== 'hr'} value={values.checkOut} onChange={event => set('checkOut', event.target.value)} /><Field label="Remarks"><textarea disabled={actor.role !== 'hr'} value={values.remarks} onChange={event => set('remarks', event.target.value)} maxLength={1000} /></Field>{actor.role === 'hr' && <Field label="Correction reason" required><textarea value={reason} onChange={event => setReason(event.target.value)} maxLength={2000} required /></Field>}</div><h3>Record history</h3><div className="al-event-list"><article><strong>Recorded</strong><small>{row.source} · {row.date}</small></article>{(row.corrections || []).map((change, index) => <article key={index}><strong>{change.reason}</strong><p>Previous status: {change.before.status}{change.before.biometricCode && ' (' + change.before.biometricCode + ')'} · {change.before.checkIn || '—'} to {change.before.checkOut || '—'}</p><small>{change.actor} · {new Date(change.at).toLocaleString()}</small></article>)}</div></div>{actor.role === 'hr' && <Footer onClose={onClose} />}</form></Dialog>;
 }
-function CarryForm({ people, policies, onClose, onSave }) {
-  const [values, setValues] = useState({ employee: people[0]?.id || '', policyVersionId: '', typeCode: '', carryDays: '', reason: '' }), [error, setError] = useState('');
+export function CarryForm({ people, policies, onClose, onSave }) {
+  const [values, setValues] = useState({ employee: people[0]?.id || '', policyVersionId: '', typeCode: '', carryDays: '', reason: '' });
+  const [error, setError] = useState('');
   const employee = people.find(p => p.id === values.employee);
-  const choices = policies.filter(p => applicable(p, employee) && p.types.some(t => t.carryForward));
+  const ownsCarry = type => !type.sharedQuotaWith && type.carryForward;
+  const choices = policies.filter(p => applicable(p, employee) && p.types.some(ownsCarry));
   const policy = choices.find(p => p.id === values.policyVersionId) || choices[0];
-  const types = policy?.types.filter(t => !t.sharedQuotaWith && t.carryForward) || [];
+  const types = policy?.types.filter(ownsCarry) || [];
   const type = types.find(t => t.code === values.typeCode) || types[0];
-  const set = (key, value) => setValues(current => ({ ...current, [key]: value }));
-  return <Dialog title="Record opening carry balance" subtitle="Enter an agreed previous-year balance, once per employee/type/year." onClose={onClose}><form onSubmit={event => { event.preventDefault(); const problem = onSave({ ...values, policyVersionId: policy?.id, typeCode: type?.code }); if (problem) setError(problem); }}><div className="al-dialog-body"><ErrorBox>{error}</ErrorBox><div className="al-form-grid"><Select label="Employee" value={values.employee} onChange={value => set('employee', value)} options={people.map(p => ({ value: p.id, label: p.name + ' · ' + p.code }))} /><Select label="Policy" value={policy?.id || ''} onChange={value => set('policyVersionId', value)} options={choices.length ? choices.map(p => ({ value: p.id, label: p.name })) : [{ value: '', label: 'No carry-forward policy' }]} /><Select label="Leave type" value={type?.code || ''} onChange={value => set('typeCode', value)} options={types.map(t => ({ value: t.code, label: t.name }))} /><Field label="Opening carry days" type="number" required min="0" max={type?.carryCap || 0} step="0.5" value={values.carryDays} onChange={event => set('carryDays', event.target.value)} /><Field label="Reason / source" required><textarea required={missed} value={values.reason} onChange={event => set('reason', event.target.value)} required maxLength={2000} /></Field></div><p className="al-note">The policy cap and expiry apply. No historical balance is fetched or assumed. This does not alter earlier applications.</p></div><Footer onClose={onClose} /></form></Dialog>;
+  function change(patch) {
+    setError('');
+    setValues(current => ({ ...current, ...patch }));
+  }
+  function submit(event) {
+    event.preventDefault();
+    if (!type) return;
+    const problem = onSave({ ...values, policyVersionId: policy.id, typeCode: type.code });
+    if (problem) setError(problem);
+  }
+  return <Dialog title="Record opening carry balance" subtitle="Enter an agreed previous-year balance, once per employee/type/year." onClose={onClose}>
+    <form onSubmit={submit}>
+      <div className="al-dialog-body">
+        <ErrorBox>{error}</ErrorBox>
+        <div className="al-form-grid">
+          <Select label="Employee" value={values.employee}
+            onChange={employee => change({ employee, policyVersionId: '', typeCode: '', carryDays: '', reason: '' })}
+            options={people.map(p => ({ value: p.id, label: p.name + ' · ' + p.code }))} />
+          <Select label="Policy" value={policy?.id || ''} disabled={!policy}
+            onChange={policyVersionId => change({ policyVersionId, typeCode: '', carryDays: '' })}
+            options={choices.length ? choices.map(p => ({ value: p.id, label: p.name })) : [{ value: '', label: 'No carry-forward policy' }]} />
+          <Select label="Leave type" value={type?.code || ''} disabled={!type}
+            onChange={typeCode => change({ typeCode, carryDays: '' })}
+            options={types.map(t => ({ value: t.code, label: t.name }))} />
+          <Field label="Opening carry days" type="number" required min="0" max={type?.carryCap || 0} step="0.5"
+            disabled={!type} value={values.carryDays} onChange={event => change({ carryDays: event.target.value })} />
+          <Field label="Reason / source" required>
+            <textarea required disabled={!type} maxLength={2000} value={values.reason} onChange={event => change({ reason: event.target.value })} />
+          </Field>
+        </div>
+        <p className="al-note">{type ? 'The policy cap and expiry apply. No historical balance is fetched or assumed. This does not alter earlier applications.'
+          : 'Select an employee covered by an approved policy with carry-forward enabled.'}</p>
+      </div>
+      <Footer onClose={onClose}><Button primary type="submit" disabled={!type} icon={Download}>Download JSON</Button></Footer>
+    </form>
+  </Dialog>;
 }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ExcelJS from 'exceljs';
+import { tenantEmployees, emptyWorkspace } from '../src/tenantWorkspaceModel.js';
 import { attendanceTemplate, COLUMNS, parseAttendanceWorkbook } from '../src/features/attendance-leave/excel.js';
 import { attendanceChange, attendanceIssues, correctAttendance, emptyState, importAttendance, readState, saveState } from '../src/features/attendance-leave/model.js';
 const today = '2026-12-10';
@@ -124,7 +125,7 @@ async function markedWorkbook(pairs) {
 }
 
 test('238 single-day and range previews match for all six marks, preserving actual punches only', async () => {
-  const roster = [{ ...people[0], joined: dates[1] }];
+  const roster = [{ ...people[0], joined: dates[1], leavingDate: dates[5] }];
   const bytes = await markedWorkbook([['N', ''], ['J', ''], [' x ', '04:37'], ['09:00', 'H'], ['', 'A'], ['L', ''], ['X', 'X'], ['H', '13:00']]);
   const rows = await parseAttendanceWorkbook(bytes, roster, today, dates.at(-1));
   assert.deepEqual(rows.map(row => row.biometricCode), ['N', 'J', 'X', 'H', 'A', 'L', 'X', 'H']);
@@ -181,4 +182,25 @@ test('238 switching J to X needs an explicit replacement even though both are Pr
   assert.equal(updated.biometricCode, 'X');
   assert.equal(updated.corrections[0].before.biometricCode, 'J');
   assert.equal(attendanceChange(updated, incoming[0]), null);
+});
+
+test('259 L is blocked for HR review unless the recorded last working day has arrived', async () => {
+  const bytes = await markedWorkbook([['L', ''], ['', 'L']]);
+  const person = { id: 'e', code: 'HV0001', status: 'Active' };
+  const roster = exits => tenantEmployees({}, {}, { ...emptyWorkspace(), people: [person], exits });
+  const exit = { employee: person.id, lastDay: dates[1], status: 'Notice period' };
+  for (const exits of [[], [exit], [{ ...exit, lastDay: today, status: 'Cancelled' }]]) {
+    const rows = await parseAttendanceWorkbook(bytes, roster(exits), today);
+    assert.match(rows[0].issues.join(), /HR review.*leaving date/);
+    assert.throws(() => importAttendance(emptyState('t'), rows, 'skip', hr, 'day.xlsx', today), /blocking/);
+  }
+  const range = await parseAttendanceWorkbook(bytes, roster([exit]), today, dates[1]);
+  assert.match(range[0].issues.join(), /HR review/);
+  assert.deepEqual(range[1].issues, []);
+  const departed = roster([{ ...exit, status: 'Settled', lastDay: today }]);
+  const rows = await parseAttendanceWorkbook(bytes, departed, today, dates[1]);
+  const result = importAttendance(emptyState('t'), rows, 'skip', hr, 'bulk.xlsx', today, dates[1]);
+  assert.equal(result.batch.inserted, 2);
+  assert.deepEqual(attendanceIssues(result.state, departed, today), []);
+  assert.match(attendanceIssues(result.state, [person], today)[0].issue, /HR review/);
 });

@@ -416,7 +416,11 @@ test('two-stage approvals enforce role and department and final approval updates
 test('opening carry is explicit, capped, expiring and cannot be duplicated', () => {
   const { state, policy } = configured({ effectiveFrom: '2026-04-01' }, { carryForward: true, carryCap: 5, carryExpiryMonths: 12 });
   const values = { employee: 'e1', policyVersionId: policy.id, typeCode: 'CL', carryDays: 3, reason: 'Previous-year agreed amount' };
+  for (const incomplete of [{ reason: '  ' }, { carryDays: '' }]) {
+    assert.throws(() => saveCarry(state, { ...values, ...incomplete }, hr, people, today), /give a reason/);
+  }
   const opened = saveCarry(state, values, hr, people, today);
+  assert.equal(opened.adjustment.reason, values.reason);
   assert.equal(balanceFor(opened.state, policy, policy.types[0], people[0], today).carry, 3);
   assert.throws(() => saveCarry(opened.state, values, hr, people, today), /already recorded/);
   assert.throws(() => saveCarry(state, { ...values, carryDays: 6 }, hr, people, today), /within its cap/);

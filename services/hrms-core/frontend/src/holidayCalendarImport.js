@@ -29,18 +29,51 @@ export async function readHolidayCalendar(bytes) {
   return holidays;
 }
 
+export function duplicateHolidayDates(holidays) {
+  const seen = new Set(), duplicates = new Set();
+  for (const row of holidays) {
+    const date = normalizeHoliday(row.date);
+    if (!date) continue;
+    if (seen.has(date)) duplicates.add(date);
+    seen.add(date);
+  }
+  return [...duplicates].sort();
+}
+
+export function holidayConflict(holidays, date) {
+  return holidays.some(row => normalizeHoliday(row.date) === date)
+    ? date + ' is already in this calendar. Choose another date or remove the existing holiday.' : '';
+}
+
+export function previousYearHolidays(holidays, year = new Date().getFullYear()) {
+  const taken = new Set(holidays.map(row => normalizeHoliday(row.date)));
+  const additions = [];
+  for (const row of holidays) {
+    const source = normalizeHoliday(row.date);
+    if (!source.startsWith((year - 1) + '-')) continue;
+    const date = year + source.slice(4);
+    if (!validDate(date) || taken.has(date)) continue;
+    taken.add(date);
+    additions.push({ ...row, date });
+  }
+  return additions;
+}
+
 export function planHolidayImport(existing, incoming) {
-  const key = row => JSON.stringify([normalizeHoliday(row.date), row.name.trim().toLowerCase()]);
-  const known = new Map(existing.map(row => [key(row), row.type]));
+  const known = new Map(existing.map(row => [normalizeHoliday(row.date), row]));
   const additions = [];
   for (const row of incoming) {
-    const identity = key(row);
-    if (known.has(identity)) {
-      if (known.get(identity) !== row.type) throw new Error('Row ' + row.number + ': ' + row.name + ' already has a different type on ' + row.date + '. Check the calendar and file.');
+    const date = normalizeHoliday(row.date);
+    const previous = known.get(date);
+    if (previous) {
+      if (previous.name.trim().toLowerCase() !== row.name.trim().toLowerCase()) {
+        throw new Error('Row ' + row.number + ': ' + date + ' is already used by ' + previous.name + '. Use one holiday per date.');
+      }
+      if (previous.type !== row.type) throw new Error('Row ' + row.number + ': ' + row.name + ' already has a different type on ' + row.date + '. Check the calendar and file.');
       continue;
     }
     additions.push({ date: row.date, name: row.name, type: row.type });
-    known.set(identity, row.type);
+    known.set(date, row);
   }
   return { additions, skipped: incoming.length - additions.length };
 }

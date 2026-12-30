@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { birthDateProblem, employeePersonalIssues, localToday, normaliseBirthDate, PERSONAL_FIELDS, updateEmployeePersonalDetails } from '../src/employeePersonalDetails.js';
+import { birthDateProblem, employeeBirthDateProblem, joiningDateProblem, employeePersonalIssues, localToday, normaliseBirthDate, PERSONAL_FIELDS, updateEmployeePersonalDetails } from '../src/employeePersonalDetails.js';
 import { addEmployeeRecords } from '../src/employeeOnboarding.js';
 import { serializeCsvRecords, validateEmployeeCsv } from '../src/tenantImport.js';
 import { createSetupExport } from '../src/tenantSetupExport.js';
@@ -147,4 +147,31 @@ test('older labels are exported as codes and Step 9 can change and clear both re
   assert.equal(exported(cleared).employment_type, undefined);
   assert.equal(exported(cleared).employee_number, original.employee_number);
   assert.equal(tenantEmployees({}, cleared, emptyWorkspace())[0].employmentType, 'Unspecified');
+});
+
+test('257 add, edit and CSV reject a pre-1950 start or joining before 18 with the server reason', () => {
+  const saved = addEmployeeRecords(setup(), [asha()]);
+  const [person] = saved.employeeImport.importedRecords;
+  for (const [date, message] of [
+    ['1920-05-01', 'Joining date 1920-05-01 is before 1950. Check the date.'],
+    ['2012-03-20', 'Joining date 2012-03-20 is before this person turned 18 (date of birth 1994-03-21). Check both dates.'],
+  ]) {
+    const row = { ...asha(), date_of_joining: date };
+    assert.throws(() => addEmployeeRecords(setup(), [row]), error => error.message.includes(message));
+    assert.throws(() => updateEmployeePersonalDetails(saved, person.employee_number, row), { message });
+    const csv = validateEmployeeCsv(serializeCsvRecords([row]), setup());
+    assert.equal(csv.ready, 0);
+    assert.equal(csv.issues.find(issue => issue.column === 'date_of_joining').problem, message);
+  }
+  const updated = updateEmployeePersonalDetails(saved, person.employee_number, { ...asha(), date_of_joining: '2012-03-21' });
+  assert.equal(updated.employeeImport.importedRecords[0].date_of_joining, '2012-03-21');
+  assert.equal(person.date_of_joining, '2026-04-01');
+});
+
+test('257 checks minimum age today, the 1950 boundary and leap-day birthdays', () => {
+  assert.match(employeeBirthDateProblem('2015-01-01', '2026-12-28'), /under 18/);
+  assert.equal(employeeBirthDateProblem('2008-12-28', '2026-12-28'), '');
+  assert.equal(joiningDateProblem('1950-01-01', '1932-01-01'), '');
+  assert.match(joiningDateProblem('2022-02-28', '29-02-2004'), /turned 18/);
+  assert.equal(joiningDateProblem('2022-03-01', '29-02-2004'), '');
 });

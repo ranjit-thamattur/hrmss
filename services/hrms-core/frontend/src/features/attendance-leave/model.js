@@ -245,7 +245,8 @@ export function requestDays(policy, request, holidays = []) {
 }
 export function normalizeHoliday(value) {
   if (validDate(value)) return value;
-  const match = /^(\d{1,2}) ([A-Za-z]{3}) (\d{4})$/.exec(value || '');
+  // Older en-GB manual entries may use “Sept” for September.
+  const match = /^(\d{1,2}) ([A-Za-z]{3}) (\d{4})$/.exec(String(value || '').replace(' Sept ', ' Sep '));
   if (!match) return '';
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].indexOf(match[2]) + 1;
   const result = match[3] + '-' + String(month).padStart(2, '0') + '-' + match[1].padStart(2, '0');
@@ -396,7 +397,7 @@ export function saveCarry(state, values, actor, people, today) {
   const type = policy?.types.find(t => t.code === values.typeCode);
   const owner = type && quotaOwner(policy, type);
   const amount = Number(values.carryDays);
-  if (!employee || !policy || !applicable(policy, employee) || !owner?.carryForward || !Number.isFinite(amount) || amount < 0 || amount > owner.carryCap || !values.reason?.trim()) throw new Error('Choose an applicable carry-forward leave type, enter days within its cap, and give a reason.');
+  if (!employee || !policy || !applicable(policy, employee) || !owner?.carryForward || !String(values.carryDays ?? '').trim() || !Number.isFinite(amount) || amount < 0 || amount > owner.carryCap || !values.reason?.trim()) throw new Error('Choose an applicable carry-forward leave type, enter days within its cap, and give a reason.');
   const cycleStart = leavePeriod(policy, today).start;
   const members = quotaCodes(policy, type);
   if (state.adjustments.some(r => r.employee === employee.id && r.policyId === policy.policyId && members.has(r.typeCode) && r.cycleStart === cycleStart)) throw new Error('An opening carry balance is already recorded for this employee/type/year.');
@@ -404,12 +405,17 @@ export function saveCarry(state, values, actor, people, today) {
   return { state: revision(state, actor, 'Opening carry balance recorded', { adjustments: [...state.adjustments, adjustment] }, adjustment.id), adjustment };
 }
 
+const leavingDateReview = 'HR review: L requires a leaving date on or before the attendance date.';
+const leftBy = (person, date) => validDate(person?.leavingDate) && person.leavingDate <= date;
+
 export function attendanceIssues(state, people, date) {
   return state.attendance.filter(r => r.date === date).flatMap(row => {
     const person = people.find(p => p.id === row.employee);
     const leave = state.requests.find(r => r.employee === row.employee && r.status === 'Approved' && r.chargeableDates.includes(row.date));
     const issues = [];
-    if (!person || person.status === 'Exited') issues.push('Employee record needs review');
+    if (row.status === 'Employment ended') {
+      if (!leftBy(person, row.date)) issues.push(leavingDateReview);
+    } else if (!person || person.status === 'Exited') issues.push('Employee record needs review');
     if (leave && worked(row.status)) issues.push('Present during approved leave');
     const review = BIOMETRIC_CODES[row.biometricCode]?.review;
     if (review && row.source === 'Excel import') issues.push(row.biometricCode + ' · ' + review);
@@ -460,7 +466,8 @@ export function validateAttendanceRows(input, people, from, to = from) {
   const seen = new Set();
   return input.map((raw, index) => {
     const employeeCode = String(raw.employeeCode || '').trim();
-    const employee = people.find(p => p.code === employeeCode && !['Exited', 'Inactive', 'Deactivated'].includes(p.status));
+    const ended = raw.biometricCode === 'L' || raw.status === 'Employment ended';
+    const employee = people.find(p => p.code === employeeCode && (ended || !['Exited', 'Inactive', 'Deactivated'].includes(p.status)));
     const date = String(raw.date || '').trim();
     const status = String(raw.status || '').trim();
     const mark = BIOMETRIC_CODES[raw.biometricCode];
@@ -469,6 +476,7 @@ export function validateAttendanceRows(input, people, from, to = from) {
     const key = employeeCode + '|' + date;
     const issues = [];
     if (!employee) issues.push('Unknown or inactive employee code');
+    if (ended && !leftBy(employee, date)) issues.push(leavingDateReview);
     if (!validDate(date) || date < from || date > to) issues.push('Attendance date must match the selected date' + (from === to ? ' (' + from + ')' : ' range (' + from + ' to ' + to + ')'));
     if (validDate(employee?.joined)) {
       if (status === 'Not yet employed') {

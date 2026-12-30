@@ -6,7 +6,7 @@ import { ApiError, countTree, goLive, loadSetup, saveToken, savedToken, serverAu
 // Step 10 when the HRMS API is configured (see hrmsApi.js). The wizard keeps everything in the browser until here;
 // this panel sends it in one request: Check (dry run) -> Save (one transaction, all or nothing) -> Go live.
 // Saving again is safe: the server adds only what is new (e.g. a company added below another one) and never duplicates.
-export function BackendSetupPanel({ ui, snapshot, goLiveDate, live, onLive, setStep, notify, onLoadSaved }) {
+export function BackendSetupPanel({ hasDuplicateHolidays, ui, snapshot, goLiveDate, live, onLive, setStep, notify, onLoadSaved }) {
   const { Btn, Section, Pill } = ui;
   const [token, setToken] = useState(savedToken());
   const [busy, setBusy] = useState('');
@@ -110,11 +110,11 @@ export function BackendSetupPanel({ ui, snapshot, goLiveDate, live, onLive, setS
     {strip}
     {problem && <p className="gw-error" role="alert">{problem}</p>}
     <div className="ob-section__actions">
-      <Btn icon={SearchCheck} disabled={Boolean(busy) || live} onClick={check}>{busy === 'check' ? 'Checking…' : 'Check with server'}</Btn>
-      <Btn primary icon={CloudUpload} disabled={Boolean(busy) || !pending || isLive} onClick={save}>{busy === 'save' ? 'Saving…' : pending ? `Save ${newCount(result)} to server` : saved ? 'Saved' : 'Save to server'}</Btn>
+      <Btn icon={SearchCheck} disabled={Boolean(busy) || hasDuplicateHolidays || live} onClick={check}>{busy === 'check' ? 'Checking…' : 'Check with server'}</Btn>
+      <Btn primary icon={CloudUpload} disabled={Boolean(busy) || hasDuplicateHolidays || !pending || isLive} onClick={save}>{busy === 'save' ? 'Saving…' : pending ? `Save ${newCount(result)} to server` : saved ? 'Saved' : 'Save to server'}</Btn>
       <Btn icon={Database} disabled={Boolean(busy)} onClick={loadStored}>{busy === 'load' ? 'Loading…' : 'Show what the server has'}</Btn>
       {onLoadSaved && <Btn icon={Download} disabled={Boolean(busy)} onClick={loadIntoScreens}>{busy === 'loadforms' ? 'Loading…' : 'Load saved setup into the screens'}</Btn>}
-      <Btn primary icon={Rocket} disabled={Boolean(busy) || !canLive} onClick={launch}>{busy === 'golive' ? 'Going live…' : isLive ? 'Live' : 'Go live on server'}</Btn>
+      <Btn primary icon={Rocket} disabled={Boolean(busy) || hasDuplicateHolidays || !canLive} onClick={launch}>{busy === 'golive' ? 'Going live…' : isLive ? 'Live' : 'Go live on server'}</Btn>
     </div>
     {onServer && <div className="ob-checklist" aria-live="polite"><div className={onServer.saved ? 'pass' : 'block'}><span>{onServer.saved ? <Check size={16} /> : <AlertCircle size={16} />}</span>
       <div><strong>{onServer.live ? 'Live on the server' : onServer.saved ? 'Saved on the server' : 'Nothing saved on the server yet'}</strong>
