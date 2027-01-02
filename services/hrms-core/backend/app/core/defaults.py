@@ -57,6 +57,9 @@ def default_permissions() -> list[dict[str, Any]]:
         rows.append({"role": role, "resource": "leave-policies", "actions": ["view"], "scope": "all", "masked_fields": []})
     rows.append({"role": "hod", "resource": "leave-policy-assignments", "actions": ["view"], "scope": "team", "masked_fields": []})
     rows.append({"role": "employee", "resource": "leave-policy-assignments", "actions": ["view"], "scope": "self", "masked_fields": []})
+    # Attendance (PEAKHRMS-255): HR imports, corrects and reads, for the people in their scope. Master admin has "*".
+    # Department heads and employees get nothing yet: whether a head may see the team's attendance is not decided.
+    rows.append({"role": "hr", "resource": "attendance", "actions": ["view", "import", "change"], "scope": "scoped", "masked_fields": []})
     for key in LOOKUPS:
         for role in ("hod", "employee", "outlet_manager"):
             rows.append({"role": role, "resource": key, "actions": ["view"], "scope": "all", "masked_fields": ["pan"]})

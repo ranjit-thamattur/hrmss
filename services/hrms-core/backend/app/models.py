@@ -221,6 +221,64 @@ class LeavePolicyAssignment(Base):
     ended_by: Mapped[str | None] = mapped_column(String(200))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+class AttendanceDay(Base):
+    """One attendance record per job and day (PEAKHRMS-255). Saved by the Excel import (checked first, then saved) or
+    by an HR correction; never silently overwritten. A letter code from the biometric export decides the status."""
+    __tablename__ = "attendance_days"
+    __table_args__ = (UniqueConstraint("client_id", "assignment_rid", "day", name="uq_attendance_days_job_day"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    assignment_rid: Mapped[int] = mapped_column(Integer, index=True)
+    person_rid: Mapped[int] = mapped_column(Integer, index=True)
+    employee_code: Mapped[str] = mapped_column(String(40))  # as it came in the file
+    day: Mapped[date] = mapped_column(Date, index=True)  # the attendance date ("date" in the API)
+    status: Mapped[str] = mapped_column(String(30))
+    biometric_code: Mapped[str | None] = mapped_column(String(2))
+    check_in: Mapped[str | None] = mapped_column(String(16))  # YYYY-MM-DDTHH:MM, local wall-clock time
+    check_out: Mapped[str | None] = mapped_column(String(16))
+    hours: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    remarks: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(20))  # Excel import | HR correction
+    import_id: Mapped[int | None] = mapped_column(Integer)
+    edit_version: Mapped[int] = mapped_column(Integer, default=1)
+    reviewed_by: Mapped[str | None] = mapped_column(String(200))  # HR's decision clears a J or X alert
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_by: Mapped[str] = mapped_column(String(200))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class AttendanceImport(Base):
+    """One saved attendance upload (PEAKHRMS-255): the latest one gives the "last upload" time on the register."""
+    __tablename__ = "attendance_imports"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    file_name: Mapped[str | None] = mapped_column(String(255))
+    date_from: Mapped[date] = mapped_column(Date)
+    date_to: Mapped[date] = mapped_column(Date)
+    imported_by: Mapped[str] = mapped_column(String(200))
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    inserted: Mapped[int] = mapped_column(Integer, default=0)
+    replaced: Mapped[int] = mapped_column(Integer, default=0)
+    unchanged: Mapped[int] = mapped_column(Integer, default=0)
+    skipped: Mapped[int] = mapped_column(Integer, default=0)  # changed rows HR did not tick, and blocked rows HR chose to skip
+
+
+class AttendanceCorrection(Base):
+    """The values an attendance record had before each change (PEAKHRMS-255): an HR correction or a confirmed
+    replacement during an import. Append-only."""
+    __tablename__ = "attendance_corrections"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(Integer, index=True)
+    attendance_id: Mapped[int] = mapped_column(Integer, index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # correction | import
+    before: Mapped[Any] = mapped_column(JSON)
+    after: Mapped[Any] = mapped_column(JSON)
+    reason: Mapped[str] = mapped_column(Text)
+    actor: Mapped[str] = mapped_column(String(200))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
 # ---------------------------------------------------------------- catalogue entities (generated)
 
 class MasterItem(Base):

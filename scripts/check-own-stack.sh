@@ -51,6 +51,12 @@ npx -y newman run postman/Leave-Policies.postman_collection.json -e postman/comp
 NEWMAN_LEAVE=$(grep -E "│ +assertions" .newman.out | tr -s ' │' ' ' | awk '{print "assertions: " $2 " run, " $3 " failed"}')
 [ -n "$NEWMAN_LEAVE" ] || NEWMAN_LEAVE="DID NOT RUN (see the output above)"
 
+echo "== Postman Attendance on the same stack (PEAKHRMS-255; needs the Company-Setup run above)"
+npx -y newman run postman/Attendance.postman_collection.json -e postman/company-setup-local.postman_environment.json \
+  --env-var "baseUrl=$BASE" | tee .newman.out
+NEWMAN_ATT=$(grep -E "│ +assertions" .newman.out | tr -s ' │' ' ' | awk '{print "assertions: " $2 " run, " $3 " failed"}')
+[ -n "$NEWMAN_ATT" ] || NEWMAN_ATT="DID NOT RUN (see the output above)"
+
 echo "== Frontend tests and build"
 npm --prefix services/hrms-core/frontend install --no-audit --no-fund >/dev/null
 npm --prefix services/hrms-core/frontend test 2>&1 | tee .npmtest.out
@@ -65,6 +71,7 @@ if npm --prefix services/hrms-core/frontend run build > .build.out 2>&1; then FE
   echo "Backend tests:   $PYTEST"
   echo "Postman:         Company-Setup $NEWMAN"
   echo "                 Leave-Policies $NEWMAN_LEAVE"
+  echo "                 Attendance $NEWMAN_ATT"
   echo "Frontend tests:  $FE_TEST"
   echo "Frontend build:  $FE_BUILD"
 } > "$REPORT"

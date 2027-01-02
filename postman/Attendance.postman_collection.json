@@ -1,0 +1,1452 @@
+{
+  "info": {
+    "name": "Peak HRMS attendance register (PEAKHRMS-255)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run after Company-Setup on the same server and environment (company-setup-local). Uses Asha (DCH-0001) and Ravi (DCF-0001) from the sample. Check then save, no duplicates, HR ticks a change, letter codes, blocked rows, corrections with history, the wrong role. Each run picks two other past days. Synthetic data only."
+  },
+  "item": [
+    {
+      "name": "0. Sign-ins (laptop only)",
+      "item": [
+        {
+          "name": "0.1 Master admin token",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('token', j.token);",
+                  "pm.test('token (run Company-Setup first)', () => pm.expect(j.token).to.be.a('string'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('stamp')) {",
+                  "  const s = String(Date.now()).slice(-6); pm.collectionVariables.set('stamp', s);",
+                  "  const back = 2 + (Number(s) % 200);",
+                  "  const day = n => new Date(Date.now() + 5.5 * 3600000 - n * 86400000).toISOString().slice(0, 10);",
+                  "  pm.collectionVariables.set('d1', day(back + 1)); pm.collectionVariables.set('d2', day(back));",
+                  "  pm.collectionVariables.set('hrEmail', 'hr.att.' + s + '@example.com'); pm.collectionVariables.set('hodEmail', 'hod.att.' + s + '@example.com');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.2 Master admin creates the HR Manager login",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{hrEmail}}\",\n  \"display_name\": \"HR Manager\",\n  \"roles\": [\"hr\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [201]', () => pm.expect([201]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('hrTemp', j.temporary_password);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.3 Master admin creates the Department head login",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{hodEmail}}\",\n  \"display_name\": \"Department head\",\n  \"roles\": [\"hod\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [201]', () => pm.expect([201]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('hodTemp', j.temporary_password);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.4 HR Manager: first sign-in",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{hrEmail}}\",\n  \"password\": \"{{hrTemp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('hrTokenSession', j.session);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.5 HR Manager: new password",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/new-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "new-password"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{hrEmail}}\",\n  \"new_password\": \"Attend@{{stamp}}x\",\n  \"session\": \"{{hrTokenSession}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('hrToken', j.token);",
+                  "pm.test('token', () => pm.expect(j.token).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.6 Department head: first sign-in",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{hodEmail}}\",\n  \"password\": \"{{hodTemp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('hodTokenSession', j.session);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.7 Department head: new password",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/new-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "new-password"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{hodEmail}}\",\n  \"new_password\": \"Attend@{{stamp}}x\",\n  \"session\": \"{{hodTokenSession}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('hodToken', j.token);",
+                  "pm.test('token', () => pm.expect(j.token).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Import",
+      "item": [
+        {
+          "name": "1.1 HR checks a two-day file (nothing saved)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/import?dry_run=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "import"
+              ],
+              "query": [
+                {
+                  "key": "dry_run",
+                  "value": "true"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"biometric-{{stamp}}.xlsx\",\n  \"from\": \"{{d1}}\",\n  \"to\": \"{{d2}}\",\n  \"skipBlocked\": false,\n  \"confirm\": [],\n  \"rows\": [\n    {\n      \"rowNumber\": 2,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:00\",\n      \"checkOut\": \"{{d1}}T18:00\"\n    },\n    {\n      \"rowNumber\": 3,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:30\",\n      \"checkOut\": \"{{d1}}T17:30\"\n    },\n    {\n      \"rowNumber\": 4,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"X\",\n      \"checkIn\": \"\",\n      \"checkOut\": \"{{d2}}T04:37\"\n    },\n    {\n      \"rowNumber\": 5,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"H\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('four new rows, none blocked', () => { pm.expect(j.saved).to.eql(false); pm.expect(j.counts.new).to.eql(4); pm.expect(j.counts.blocked).to.eql(0); });",
+                  "const x = j.rows.find(r => r.rowNumber === 4);",
+                  "pm.test('X decides the status; the one punch is kept', () => { pm.expect(x.incoming.status).to.eql('Present'); pm.expect(x.incoming.checkOut).to.include('T04:37'); });",
+                  "pm.test('hours as a number', () => pm.expect(j.rows[0].incoming.hours).to.eql(9));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.2 HR saves it",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/import?dry_run=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "import"
+              ],
+              "query": [
+                {
+                  "key": "dry_run",
+                  "value": "false"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"biometric-{{stamp}}.xlsx\",\n  \"from\": \"{{d1}}\",\n  \"to\": \"{{d2}}\",\n  \"skipBlocked\": false,\n  \"confirm\": [],\n  \"rows\": [\n    {\n      \"rowNumber\": 2,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:00\",\n      \"checkOut\": \"{{d1}}T18:00\"\n    },\n    {\n      \"rowNumber\": 3,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:30\",\n      \"checkOut\": \"{{d1}}T17:30\"\n    },\n    {\n      \"rowNumber\": 4,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"X\",\n      \"checkIn\": \"\",\n      \"checkOut\": \"{{d2}}T04:37\"\n    },\n    {\n      \"rowNumber\": 5,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"H\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('four inserted', () => pm.expect(j.import.inserted).to.eql(4));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.3 The same file again: no duplicates",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/import?dry_run=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "import"
+              ],
+              "query": [
+                {
+                  "key": "dry_run",
+                  "value": "false"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"biometric-{{stamp}}.xlsx\",\n  \"from\": \"{{d1}}\",\n  \"to\": \"{{d2}}\",\n  \"skipBlocked\": false,\n  \"confirm\": [],\n  \"rows\": [\n    {\n      \"rowNumber\": 2,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:00\",\n      \"checkOut\": \"{{d1}}T18:00\"\n    },\n    {\n      \"rowNumber\": 3,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:30\",\n      \"checkOut\": \"{{d1}}T17:30\"\n    },\n    {\n      \"rowNumber\": 4,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"X\",\n      \"checkIn\": \"\",\n      \"checkOut\": \"{{d2}}T04:37\"\n    },\n    {\n      \"rowNumber\": 5,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"H\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('nothing new, four unchanged', () => { pm.expect(j.import.inserted).to.eql(0); pm.expect(j.import.unchanged).to.eql(4); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.4 Master admin reads the register for the first day (another laptop)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance?date={{d1}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{d1}}"
+                }
+              ]
+            },
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "const mine = j.rows.filter(r => ['DCH-0001', 'DCF-0001'].includes(r.employeeCode));",
+                  "pm.test('both employees', () => pm.expect(mine.length).to.eql(2));",
+                  "pm.test('last upload shown', () => pm.expect(j.latestImport.fileName).to.include('biometric-'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.5 A new file with two changed rows: HR sees what differs",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/import?dry_run=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "import"
+              ],
+              "query": [
+                {
+                  "key": "dry_run",
+                  "value": "true"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"biometric-{{stamp}}.xlsx\",\n  \"from\": \"{{d1}}\",\n  \"to\": \"{{d2}}\",\n  \"skipBlocked\": false,\n  \"confirm\": [],\n  \"rows\": [\n    {\n      \"rowNumber\": 2,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:00\",\n      \"checkOut\": \"{{d1}}T19:00\"\n    },\n    {\n      \"rowNumber\": 3,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:30\",\n      \"checkOut\": \"{{d1}}T17:30\",\n      \"remarks\": \"Late bus\"\n    },\n    {\n      \"rowNumber\": 4,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"X\",\n      \"checkIn\": \"\",\n      \"checkOut\": \"{{d2}}T04:37\"\n    },\n    {\n      \"rowNumber\": 5,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"H\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "const ch = j.rows.filter(r => r.result === 'changed');",
+                  "pm.test('two changed', () => pm.expect(ch.map(r => r.fields)).to.eql([['checkOut'], ['remarks']]));",
+                  "pm.collectionVariables.set('tickAsha', ch[0].token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.6 HR ticks only Asha's change and saves",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/import?dry_run=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "import"
+              ],
+              "query": [
+                {
+                  "key": "dry_run",
+                  "value": "false"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"biometric-{{stamp}}.xlsx\",\n  \"from\": \"{{d1}}\",\n  \"to\": \"{{d2}}\",\n  \"skipBlocked\": false,\n  \"confirm\": [\"{{tickAsha}}\"],\n  \"rows\": [\n    {\n      \"rowNumber\": 2,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:00\",\n      \"checkOut\": \"{{d1}}T19:00\"\n    },\n    {\n      \"rowNumber\": 3,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:30\",\n      \"checkOut\": \"{{d1}}T17:30\",\n      \"remarks\": \"Late bus\"\n    },\n    {\n      \"rowNumber\": 4,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"X\",\n      \"checkIn\": \"\",\n      \"checkOut\": \"{{d2}}T04:37\"\n    },\n    {\n      \"rowNumber\": 5,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"H\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('one replaced, one kept', () => { pm.expect(j.import.replaced).to.eql(1); pm.expect(j.import.skipped).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.7 The register: only the ticked row changed",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance?date={{d1}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{d1}}"
+                }
+              ]
+            },
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "const a = j.rows.find(r => r.employeeCode === 'DCH-0001'), r = j.rows.find(r => r.employeeCode === 'DCF-0001');",
+                  "pm.test('Asha 19:00, 10 hours', () => { pm.expect(a.checkOut).to.include('T19:00'); pm.expect(a.hours).to.eql(10); });",
+                  "pm.test('Ravi unchanged', () => pm.expect(r.remarks).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.8 Blocked rows, with the reasons",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/import?dry_run=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "import"
+              ],
+              "query": [
+                {
+                  "key": "dry_run",
+                  "value": "true"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from\": \"{{d1}}\",\n  \"to\": \"{{d1}}\",\n  \"rows\": [\n    {\n      \"rowNumber\": 2,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d1}}\",\n      \"biometricCode\": \"L\"\n    },\n    {\n      \"rowNumber\": 3,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d1}}\",\n      \"biometricCode\": \"Q\"\n    },\n    {\n      \"rowNumber\": 4,\n      \"employeeCode\": \"NOBODY-1\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "const t = JSON.stringify(j.rows.map(r => r.issues));",
+                  "pm.test('three blocked', () => pm.expect(j.counts.blocked).to.eql(3));",
+                  "pm.test('L needs a leaving date', () => pm.expect(t).to.include('L requires a leaving date'));",
+                  "pm.test('unknown code and employee', () => { pm.expect(t).to.include('Unknown biometric code Q'); pm.expect(t).to.include('Unknown employee code'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.9 Saving a file with blocked rows: refused unless HR skips them",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/import?dry_run=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "import"
+              ],
+              "query": [
+                {
+                  "key": "dry_run",
+                  "value": "false"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"from\": \"{{d1}}\", \"to\": \"{{d1}}\", \"rows\": [{\"employeeCode\": \"NOBODY-1\", \"date\": \"{{d1}}\", \"status\": \"Present\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [422]', () => pm.expect([422]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Review and corrections",
+      "item": [
+        {
+          "name": "2.1 HR review list: the X record",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance?from={{d2}}&to={{d2}}&exceptions=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{d2}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{d2}}"
+                },
+                {
+                  "key": "exceptions",
+                  "value": "true"
+                }
+              ]
+            },
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "const x = j.rows.find(r => r.employeeCode === 'DCH-0001' && r.biometricCode === 'X');",
+                  "pm.test('X waits for HR', () => pm.expect(x.issues.join()).to.include('Missing biometric record'));",
+                  "pm.collectionVariables.set('xId', x.id); pm.collectionVariables.set('xEdit', x.editVersion);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2 Correction without a reason: refused",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/{{xId}}/correction",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "{{xId}}",
+                "correction"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Present\",\n  \"checkOut\": \"{{d2}}T04:37\",\n  \"reason\": \"\",\n  \"editVersion\": {{xEdit}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [422]', () => pm.expect([422]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3 Correction with OUT before IN: refused",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/{{xId}}/correction",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "{{xId}}",
+                "correction"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Present\",\n  \"checkIn\": \"{{d2}}T10:00\",\n  \"checkOut\": \"{{d2}}T09:00\",\n  \"reason\": \"test\",\n  \"editVersion\": {{xEdit}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [422]', () => pm.expect([422]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.4 HR confirms the X record with a reason: the alert clears",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/{{xId}}/correction",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "{{xId}}",
+                "correction"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Present\",\n  \"checkIn\": \"{{d2}}T08:00\",\n  \"checkOut\": \"{{d2}}T16:30\",\n  \"reason\": \"Gate register shows 08:00 to 16:30\",\n  \"editVersion\": {{xEdit}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('corrected, 8.5 hours, no alert', () => { pm.expect(j.hours).to.eql(8.5); pm.expect(j.issues).to.eql([]); pm.expect(j.source).to.eql('HR correction'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.5 The same edit again with the old editVersion: refused",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/{{xId}}/correction",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "{{xId}}",
+                "correction"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Absent\",\n  \"reason\": \"stale\",\n  \"editVersion\": {{xEdit}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [409]', () => pm.expect([409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.6 History: the old values, the reason, who and when",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/{{xId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "{{xId}}",
+                "history"
+              ]
+            },
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('one correction with the X values before', () => { pm.expect(j.length).to.eql(1); pm.expect(j[0].before.biometricCode).to.eql('X'); pm.expect(j[0].reason).to.include('Gate register'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.7 A department head tries to import: refused",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/import?dry_run=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "import"
+              ],
+              "query": [
+                {
+                  "key": "dry_run",
+                  "value": "true"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hodToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"biometric-{{stamp}}.xlsx\",\n  \"from\": \"{{d1}}\",\n  \"to\": \"{{d2}}\",\n  \"skipBlocked\": false,\n  \"confirm\": [],\n  \"rows\": [\n    {\n      \"rowNumber\": 2,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:00\",\n      \"checkOut\": \"{{d1}}T18:00\"\n    },\n    {\n      \"rowNumber\": 3,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d1}}\",\n      \"status\": \"Present\",\n      \"checkIn\": \"{{d1}}T09:30\",\n      \"checkOut\": \"{{d1}}T17:30\"\n    },\n    {\n      \"rowNumber\": 4,\n      \"employeeCode\": \"DCH-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"X\",\n      \"checkIn\": \"\",\n      \"checkOut\": \"{{d2}}T04:37\"\n    },\n    {\n      \"rowNumber\": 5,\n      \"employeeCode\": \"DCF-0001\",\n      \"date\": \"{{d2}}\",\n      \"biometricCode\": \"H\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [403]', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.8 A department head tries to correct: refused",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/{{xId}}/correction",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "{{xId}}",
+                "correction"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hodToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Absent\",\n  \"reason\": \"x\",\n  \"editVersion\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [403]', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.9 The last upload",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/imports/latest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "imports",
+                "latest"
+              ]
+            },
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "pm.test('file, who and when', () => { pm.expect(j.fileName).to.include('biometric-'); pm.expect(j.importedBy).to.eql(pm.collectionVariables.get('hrEmail')); pm.expect(j.hoursSince).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.10 Audit: imports and corrections",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/audit?resource=attendance&size=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "audit"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "attendance"
+                },
+                {
+                  "key": "size",
+                  "value": "50"
+                }
+              ]
+            },
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "const acts = j.items.map(a => a.action);",
+                  "pm.test('logged', () => { pm.expect(acts).to.include('import'); pm.expect(acts).to.include('change'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "stamp",
+      "value": ""
+    }
+  ]
+}

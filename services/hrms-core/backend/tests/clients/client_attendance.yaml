@@ -1,0 +1,3 @@
+# Test client TM: its own tenant for the attendance tests, so they don't change what other tests see. Synthetic.
+client: {code: TM, name: Test Client Attendance, country: IN, default_currency: INR, financial_year_start_month: 4}
+database: {name: hrms_test_attendance}
